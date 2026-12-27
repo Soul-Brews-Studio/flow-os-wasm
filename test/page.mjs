@@ -195,6 +195,19 @@ async function whole(kind) {
     await p.keyboard.press('v');
     if (MODEL) check(await until(p, () => flow.state.speech.ears === 'ready'), 'the model has survived it');
 
+    {
+        const {p} = await open(window, {}, () => sessionStorage.setItem('doing', 'model'));
+        const light = await running(p) && await until(p, () => /while it loaded the speech model/.test(document.querySelector('#trouble').textContent));
+        await p.waitForTimeout(700);
+        const s = await now(p);
+        check(light && s.screen.width === 800 && s.speech.ears === 'none', `a page that was ended while the model came: a small picture, and no model by itself (${s.screen.width}x${s.screen.height}, ${s.speech.ears})`);
+        if (MODEL) {
+            await p.click('#learn');
+            check(await until(p, () => flow.state.speech.ears === 'ready', null, 60000), 'but with a click');
+        }
+        await p.close();
+    }
+
     check(!wrong.length, `nothing in the console${wrong.map(w => `\n         ${w.slice(0, 300)}`).join('')}`);
     const others = [...new Set(asked)].filter(a => !a.startsWith(`GET ${HOME}`));
     check(!others.length, `it only asked its own site for files, ${new Set(asked).size} of them${others.join(' ')}`);
@@ -211,6 +224,20 @@ async function whole(kind) {
         await p.click('#learn');
         check(told && await until(p, () => flow.state.speech.ears === 'ready', null, 60000), `a model that ${how === 404 ? 'is not there' : 'arrives damaged'}: the page says it, and the next try works`);
         await context.close();
+    }
+    if (kind === 'chromium') {                                 // a real crash of the whole tab. The test tool gives such a page up, so this goes past it
+        const {context, p} = await open(browser);
+        await running(p);
+        const s = await context.newCDPSession(p), gone = new Promise(done => s.once('Inspector.targetCrashed', done));
+        await s.send('Inspector.enable');
+        s.send('Page.crash').catch(() => {});
+        await gone;
+        await s.send('Page.reload');
+        let said = '';
+        for (const end = Date.now() + 15000; Date.now() < end && !/drew/.test(said); await new Promise(done => setTimeout(done, 100)))
+            said = await s.send('Runtime.evaluate', {expression: "`${flow.state.screen.width}: ${document.querySelector('#trouble').textContent}`", returnByValue: true}).then(r => String(r.result.value), () => '');
+        check(/^800: .*while it drew/.test(said), `a tab that crashes and is loaded again: "${said.slice(0, 80)}…"`);
+        await context.close().catch(() => {});
     }
     for (const [what, script] of [['no OffscreenCanvas', () => { delete HTMLCanvasElement.prototype.transferControlToOffscreen; }], ['no WebAssembly', () => { delete globalThis.WebAssembly; }]]) {
         const {context, p} = await open(browser, {}, script);

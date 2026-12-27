@@ -103,7 +103,8 @@ const orders = {
     async begin(it) {
         ({canvas, size, paused} = it);
         files = new Map(it.files);
-        context = canvas.getContext('2d', {alpha: false, desynchronized: true});
+        // In memory, not in that of the graphics card: this canvas only ever gets finished pictures. WebKit for Linux also crashes now and then without it
+        context = canvas.getContext('2d', {alpha: false, desynchronized: true, willReadFrequently: true});
         module = await WebAssembly.compileStreaming(fetch(it.wasm)).catch(async () => WebAssembly.compile(await (await fetch(it.wasm)).arrayBuffer()));
         ears = it.ears;
         ears.onmessage = ({data}) => safe(() => {

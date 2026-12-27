@@ -44,12 +44,16 @@ The microphone works on `localhost` and on https pages only: that is a rule of t
 
 The page itself only passes things on. It may be busy, and neither the picture nor the sound notices.
 
+A browser can end a page in the middle of its work, for example when memory gets short. Safari then loads it again by itself. The tab remembers what the
+page was doing, so the page can say it, and starts with a smaller picture and without the model.
+
 | | |
 |---|---|
 | [src/core/](src/core) | what thinks and draws: the same C files as on the Raspberry Pi. They know nothing about a browser |
 | [src/web/](src/web) | what is around them in the browser: files, the screen, the shell, the microphone |
 | [web/](web) | the page, its two workers and the AudioWorklet. Plain JavaScript, no packages |
 | [test/](test) | the tests |
+| [tools/](tools) | how the letters, the tables and the speech model were made |
 
 ## Tests
 
@@ -58,6 +62,8 @@ docker run --rm --network none --tmpfs /tmp:exec -v "$PWD:/repo" -w /repo "$(./b
 node test/system.mjs .work/model/ears.bin    # the whole system without a browser
 test/page.sh                                 # the finished page in Chromium, Firefox and WebKit
 ```
+
+The parts that get something from outside (sound, the model file, `flow.txt`, texts) also have fuzzers: `test/fuzz.sh 60`, in the same box as `test/core.sh`.
 
 [The workflow](.github/workflows/page.yml) runs all of them, and the page is only published if they pass. The microphone is tested in Chromium and
 Firefox; WebKit, the engine of Safari, has none in the test. Nobody has tried a real iPhone yet.

@@ -15,6 +15,7 @@ const WORDS = {
         broken: 'ระบบล่มแล้ว บรรทัดสุดท้ายของ log อยู่บนจอ', again: 'เปิดเครื่องใหม่', copy: 'คัดลอก', copied: 'คัดลอกแล้ว', took: (s, ms) => `${s} วินาที ใช้เวลาถอด ${ms} วินาที`,
         monitor: 'จอของระบบ กดที่จอก่อนแล้วใช้คีย์บอร์ด: V เปลี่ยนหน้าตา เว้นวรรคกลับแท่งเสียง H ตัวหนังสือ Ctrl ค้างไว้ให้ไฟลุก F1 เปิด shell', sound: 'ไฟล์นี้ไม่มีเสียงที่เบราว์เซอร์อ่านได้',
         saved: 'บันทึก flow.txt แล้ว', first: 'กดถอดเสียงเป็นข้อความก่อน ไฟล์นี้จึงจะมีคนเขียนให้', nobody: 'ไม่ได้ยินคำพูดในไฟล์นี้', mics: 'ไมค์', slow: 'ลดขนาดภาพลงให้ลื่นขึ้น',
+        fell: at => `เบราว์เซอร์ปิดหน้านี้ไปเองตอนที่กำลัง${{start: 'เริ่มทำงาน', draw: 'วาดภาพ', hear: 'ฟังเสียง', model: 'โหลดโมเดลถอดเสียง', write: 'ถอดเสียง'}[at] ?? 'ทำงาน'} รอบนี้เลยใช้ภาพเล็กลง และจะโหลดโมเดลเมื่อคุณกดเท่านั้น อยากได้ภาพใหญ่เหมือนเดิมให้โหลดหน้านี้ใหม่`,
     },
     en: {
         speak: 'Use my microphone', asking: 'Waiting for your permission', stop: 'Stop the microphone', example: 'Play the example', playing: 'Stop the sound',
@@ -26,12 +27,14 @@ const WORDS = {
         broken: 'The system has crashed. The last lines of its log are on the screen.', again: 'Start again', copy: 'Copy', copied: 'Copied', took: (s, ms) => `${s} s of speech, written in ${ms} s`,
         monitor: 'The screen of the system. Click it, then use the keyboard: V another look, space turns the bars, H text, hold Ctrl for flames, F1 opens the shell', sound: 'There is no sound in this file that the browser can read.',
         saved: 'flow.txt is saved.', first: 'Press “Speech to text” first. Then there is somebody who can write this file down.', nobody: 'No speech was found in this file.', mics: 'Microphone', slow: 'The picture is smaller now, so that it moves smoothly.',
+        fell: at => `The browser has ended this page while it ${{start: 'started', draw: 'drew the picture', hear: 'heard a sound', model: 'loaded the speech model', write: 'wrote down what was said'}[at] ?? 'worked'}. This time the picture is smaller, and the speech model waits for your click. Load the page again for the large picture.`,
     },
 };
-const memory = {                                               // a browser may forbid it. Then settings last until the page is closed
-    get: key => { try { return localStorage.getItem(key); } catch { return null; } },
-    set: (key, value) => { try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key, value); } catch { /* see above */ } },
-};
+const store = where => ({                                      // a browser may forbid it. Then settings last until the page is closed
+    get: key => { try { return globalThis[where].getItem(key); } catch { return null; } },
+    set: (key, value) => { try { if (value === null) globalThis[where].removeItem(key); else globalThis[where].setItem(key, value); } catch { /* see above */ } },
+});
+const memory = store('localStorage'), tab = store('sessionStorage');
 
 let tongue = memory.get('tongue') || (navigator.languages?.some(l => /^th\b/i.test(l)) ? 'th' : 'en');
 const words = (key, ...more) => { const w = WORDS[tongue][key]; return typeof w === 'function' ? w(...more) : w; };
@@ -50,10 +53,22 @@ function speakAs(to) {
 $('tongue').onclick = () => { speakAs(tongue === 'th' ? 'en' : 'th'); memory.set('tongue', tongue); };
 speakAs(tongue);
 
+// ---- a light start. A browser can end a page in the middle of its work, and Safari then loads it again by itself. So as long as somebody looks at it, the tab
+// remembers what the page is doing. If that is still there at the start, it was ended: now it takes a small picture, and leaves the model alone
+
+const fell = tab.get('doing');
+let doing = 'start';
+const mark = () => tab.set('doing', document.hidden ? null : doing);
+const does = what => { if (what !== doing) doing = what, mark(); };
+addEventListener('visibilitychange', mark);
+addEventListener('pageshow', mark);
+addEventListener('pagehide', () => tab.set('doing', null));
+mark();
+
 // ---- the system
 
 const small = matchMedia('(max-width: 43.75rem)').matches;
-const SIZES = small ? [[640, 800]] : [[1280, 720], [960, 540], [800, 450]];
+const SIZES = small ? [fell ? [480, 600] : [640, 800]] : fell ? [[800, 450]] : [[1280, 720], [960, 540], [800, 450]];
 let size = 0, state = null, ready = false, model = false, broken = false;
 const system = new Worker('system.js'), ears = new Worker('ears.js');
 const tell = (order, it, move = []) => system.postMessage([order, it], move);
@@ -87,11 +102,14 @@ const news = {
         ready = true, broken = shell = false;
         $('monitor').style.setProperty('--ratio', width / height);
         put('note', '');
+        if (doing === 'start' && fell) put('trouble', 'fell', fell);
+        does('draw');
     },
     tell: lines => print(lines),
     state(now, {paused}) {
         state = now;
         $('pause').setAttribute('aria-pressed', paused);
+        if (!loading) does(now.speech.busy ? 'write' : now.mic.there ? 'hear' : 'draw');
         watch(now, paused);
     },
     file({name, data}) { list(name, data); },
@@ -379,6 +397,7 @@ let loading = false;
 function learn() {
     if (model || loading) return;
     loading = true;
+    does('model');
     put('trouble', '');
     put('learn-words', 'loads', 0);
     $('learn').setAttribute('aria-disabled', true);
@@ -387,7 +406,7 @@ function learn() {
 $('learn').onclick = learn;
 const bar = part => { $('progress').style.transform = `scaleX(${part})`; };
 ears.onmessage = ({data: {mine, progress, ready, trouble}}) => {
-    if (mine) learn();
+    if (mine && !fell) learn();
     if (progress !== undefined) bar(progress), progress < .999 ? put('learn-words', 'loads', Math.round(progress * 100)) : put('learn-words', 'checks');
     if (ready) loading = false, model = true, bar(0), put('learn-words', 'learned'), list('ears.bin', MODEL.bytes);
     if (trouble === undefined) return;

@@ -21,7 +21,7 @@ mkdir "$out/native" "$out/wasm"
   printf '%s\n' src/core/*.c | xargs -P 8 -I{} sh -c "clang-19 -std=gnu11 -g -O1 -Wall -Wextra -Wno-unknown-pragmas -fsanitize=address,undefined -fno-sanitize-recover=all -c {} -o $out/native/\$(basename {}).o &&
     clang-19 ${wasm%%-L*} -msimd128 -mbulk-memory -O2 -std=gnu11 -Wall -Wextra -Wno-unknown-pragmas -c {} -o $out/wasm/\$(basename {}).o"
   # No archives: llvm-ar 19 also lists the static functions of a WebAssembly file, and ours that is called "read" would hide that of the C library
-  for t in ${*:-$(cd test && ls ./*.c | sed 's/^\.\///; s/\.c$//')}; do
+  for t in ${*:-$(cd test && ls ./*.c | sed '/fuzz-/d; s/^\.\///; s/\.c$//')}; do
     clang-19 -std=gnu11 -g -O1 -w -fsanitize=address,undefined -fno-sanitize-recover=all -o "$out/$t" "test/$t.c" "$out"/native/*.o -lm || { echo "FAILED  $t does not compile"; failed=1; continue; }
     clang-19 $wasm -std=gnu11 -O2 -w -o "$out/$t.wasm" "test/$t.c" "$out"/wasm/*.o -lm || { echo "FAILED  $t does not compile as WebAssembly"; failed=1; continue; }
     one "$t" native "$out/$t"
