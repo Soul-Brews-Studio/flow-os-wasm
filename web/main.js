@@ -290,12 +290,14 @@ async function graph(connect) {                                // Firefox takes 
             wake();
             return {sound, node, from, wake};
         } catch (e) {
-            sound.close();
+            end(sound);
             if (e.name !== 'NotSupportedError' || !wish.sampleRate) throw e;
         }
     }
 }
 addEventListener('click', () => voice?.wake?.(), true);
+
+const end = sound => { sound?.close().catch(() => {}); };         // who leaves the page meanwhile makes Firefox take its word back
 
 let plugged = false;                                           // the system has a microphone, or something that sounds like one
 function plug(me, name) {
@@ -314,7 +316,7 @@ function quiet(unplugged = true) {
     $('example').querySelector('use').setAttribute('href', '#i-play');
     me?.stream?.getTracks().forEach(t => { t.onended = null; t.stop(); });
     me?.node?.port.postMessage({over: true});
-    me?.sound?.close();
+    end(me?.sound);
     if (unplugged && plugged) plugged = false, tell('plug', {there: false, rate: RATE, name: ''});
 }
 
@@ -332,7 +334,7 @@ async function listen() {
         if (voice !== me) return stream.getTracks().forEach(t => t.stop());
         me.stream = stream;
         Object.assign(me, await graph(sound => sound.createMediaStreamSource(stream)));
-        if (voice !== me) return me.sound.close(), stream.getTracks().forEach(t => t.stop());
+        if (voice !== me) return end(me.sound), stream.getTracks().forEach(t => t.stop());
         const track = stream.getAudioTracks()[0], id = track.getSettings().deviceId;
         track.onended = () => { quiet(); put('trouble', 'gone'); };
         plug(me, (track.label || words('mics')).replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)$/i, '').slice(0, 40));
@@ -367,7 +369,7 @@ $('example').onclick = async () => {                           // the system hea
             from.connect(sound.destination);
             return from;
         }));
-        if (voice !== me) return me.sound.close();
+        if (voice !== me) return end(me.sound);
         plug(me, 'moon.wav');
         me.from.onended = () => { if (voice === me) quiet(); };
         me.from.start(me.sound.currentTime + .3);
