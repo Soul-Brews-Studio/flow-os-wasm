@@ -318,10 +318,11 @@ async function whole(kind) {
         await p.click('#learn');
         await until(p, () => flow.state.speech.ears === 'ready', null, 60000);
         await p.evaluate(() => { new BroadcastChannel('frames').postMessage(1); });
-        await p.waitForTimeout(500);
-        const n = (await now(p)).screen.frames;
+        const drawn = () => p.evaluate(async () => (await flow.ask('frames')).state.screen.frames);         // asked now: flow.state can be half a second old
+        let n = await drawn();
+        for (let last = -1, i = 0; last !== n && i < 25; n = await drawn(), i++) last = n, await p.waitForTimeout(200);
         await p.setInputFiles('#file', file('three.wav', wav(1.5, 3)));
-        check(await until(p, moon => document.querySelector('#texts q')?.textContent.split(moon).length === 7, moon, 40000) && (await now(p)).screen.frames === n, 'a hidden tab draws nothing, and goes on writing down a file');
+        check(await until(p, moon => document.querySelector('#texts q')?.textContent.split(moon).length === 7, moon, 40000) && await drawn() === n, 'a hidden tab draws nothing, and goes on writing down a file');
         await context.close();
     }
     {
