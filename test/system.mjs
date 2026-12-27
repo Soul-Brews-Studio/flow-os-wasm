@@ -26,6 +26,11 @@ const hash = () => { let h = 2166136261; for (const v of new Uint32Array(x.memor
 const pictures = n => { for (let i = 0; i < n; i++) { clock += 1000 / 60; x.work(); x.draw(clock); } };
 
 const moon = fs.readFileSync(at('test/moon.wav'));
+card('flow.txt', Buffer.from('fps = 30\nlook = cube\n'));
+x.start(960, 600);
+x.work();
+check(log.includes('flow.txt, line 2: look is') && state().screen.width === 960, `a mistake in flow.txt: "${log.match(/flow\.txt.*/)?.[0]}"`);
+log = '';
 card('flow.txt', fs.readFileSync(at('card/flow.txt')));
 card('moon.wav', moon);
 x.start(960, 600);
