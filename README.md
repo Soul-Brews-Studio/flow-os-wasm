@@ -44,6 +44,9 @@ The microphone works on `localhost` and on https pages only: that is a rule of t
 
 The page itself only passes things on. It may be busy, and neither the picture nor the sound notices.
 
+A browser can end a page in the middle of its work, for example when memory gets short. Safari then loads it again by itself. The tab remembers what the
+page was doing, so the page can say it, and starts with a smaller picture and without the model.
+
 | | |
 |---|---|
 | [src/core/](src/core) | what thinks and draws: the same C files as on the Raspberry Pi. They know nothing about a browser |
