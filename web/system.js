@@ -96,8 +96,10 @@ function frame() {
     framed = performance.now();
     safe(() => {
         work();
+        const late = performance.now() - told > 250;
         if (!paused && !hidden) draw();
-        if (performance.now() - told > 250) report();
+        else if (!paused && late) x.draw(now());               // out of view: nothing is shown, but how loud it is, the system works out with a picture
+        if (late) report();
     });
 }
 
@@ -131,7 +133,7 @@ const orders = {
     line: line => safe(() => { say(x.line, line); if (x) work(), paused && draw(true); }),
     power: on => safe(() => x.power(on)),
     point: ([a, b, buttons, wheel]) => safe(() => x.point(a, b, buttons, wheel)),
-    hidden: on => { hidden = on; },                            // the monitor is out of view: it goes on hearing, but draws nothing
+    hidden: on => { hidden = on; },                            // the monitor is out of view: it goes on hearing, and draws only for the numbers
     pause: on => { paused = on; safe(() => { draw(true); report(); }); },
     put: ({name, data}) => { files.set(name, data); safe(() => say(x.card_put, name, put(data), data.byteLength)); },
     speak: line => safe(() => say(x.speak, line)),

@@ -60,6 +60,9 @@ OUT(start) void start(int w, int h)
     if (n) memcpy(all + first, f->data, n);
     settings_read(&settings, all, (size_t)first + n);
     free(all);
+    w = settings.width, h = settings.height;
+    settings_read(&settings, n ? f->data : NULL, n);           // the file alone: so an error names the right line of it
+    settings.width = w, settings.height = h;
     say(SYSTEM " in a web browser, version " VERSION);
     if (*settings.error) say("%s", settings.error);
     mic_gain(settings.gain);

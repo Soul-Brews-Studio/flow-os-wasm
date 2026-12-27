@@ -91,7 +91,7 @@ async function whole(kind) {
     await p.waitForTimeout(600);
     const drawn = (await now(p)).screen.frames - far;
     await p.evaluate(() => scrollTo(0, 0));
-    check(!drawn && await until(p, n => flow.state.screen.frames > n + 5, far), 'out of view it draws nothing, and goes on when it is back');
+    check(drawn < 5 && await until(p, n => flow.state.screen.frames > n + 9, far), `out of view it draws only for the numbers, ${drawn} in 0.6 s, and goes on when it is back`);
 
     const title = () => p.evaluate(() => document.querySelector('h1').innerText.trim());
     check(await title() === 'Talk to this page, and the orb moves with your voice', 'English for a browser that wants English');
@@ -143,7 +143,8 @@ async function whole(kind) {
     check(await until(p, () => /flow\.txt[^]*moon\.wav/.test(document.querySelector('#serial').textContent.split('flow> ls')[1])), 'the serial port: ls');
 
     await p.click('#example');
-    check(await until(p, () => flow.state.sound.level > .1 && flow.state.sound.voice > .1 && flow.state.mic.name === 'moon.wav'), `the example is heard: level ${(await now(p)).sound.level}, voice ${(await now(p)).sound.voice}`);
+    await p.evaluate(() => scrollBy(0, document.querySelector('#monitor').getBoundingClientRect().bottom + 20));              // who reads the serial port does not see the monitor
+    check(await until(p, () => flow.state.sound.level > .1 && flow.state.sound.voice > .1 && flow.state.mic.name === 'moon.wav'), `the example is heard, also with the monitor out of view: level ${(await now(p)).sound.level}, voice ${(await now(p)).sound.voice}`);
     if (PICTURES) await p.locator('#monitor').screenshot({path: `${PICTURES}/${kind}-orb.png`});
     check(await until(p, () => !flow.state.mic.there && document.querySelector('#example').innerText.trim() === 'Play the example', null, 20000), 'and ends by itself');
     s = await now(p);
@@ -341,7 +342,7 @@ async function whole(kind) {
         await running(p);
         const wrong = [], right = async (width, height, picture) => {
             await p.setViewportSize({width, height});
-            await p.locator('#screen').scrollIntoViewIfNeeded();             // out of view it draws nothing
+            await p.locator('#screen').scrollIntoViewIfNeeded();             // out of view it hardly draws
             const there = await until(p, w => flow.state.screen.width === w && flow.state.screen.frames > 3, picture), box = await p.locator('#screen').boundingBox(), {screen} = await now(p);
             if (!there || Math.abs(box.width / box.height / (screen.width / screen.height) - 1) > .01) wrong.push(`${width}x${height}: ${screen.width}x${screen.height} in ${box.width}x${box.height}`);
         };
