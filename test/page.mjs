@@ -229,7 +229,7 @@ async function whole(kind) {
     }
 
     await p.click('#pause');
-    await until(p, () => document.querySelector('#pause').ariaPressed === 'true');
+    await until(p, () => document.querySelector('#pause').innerText.trim() === 'Play');
     const still = await seen();
     await p.waitForTimeout(300);
     check(await seen() === still, 'a paused picture stands still');
@@ -383,7 +383,12 @@ async function whole(kind) {
     }
     {
         const {context, p} = await open(browser, {reducedMotion: 'reduce', locale: 'th-TH'});
-        check(await until(p, () => globalThis.flow?.state && document.querySelector('#pause').ariaPressed === 'true') && (await p.innerText('h1')).startsWith('พูด'), 'who wants no motion gets a picture that stands still; and Thai for a Thai browser');
+        check(await until(p, () => globalThis.flow?.state && document.querySelector('#pause').innerText.trim() === 'เล่นภาพ') && (await p.innerText('h1')).startsWith('พูด')
+            && (await p.innerText('#trouble')).includes('Reduce Motion'), 'who wants no motion gets a picture that stands still, and reads why; and Thai for a Thai browser');
+        if (PICTURES) await p.screenshot({path: `${PICTURES}/${kind}-calm.png`});
+        await p.click('#example');
+        check(await until(p, () => flow.state.mic.there && flow.state.sound.level > 0 && flow.state.screen.frames > 10 && document.querySelector('#pause').innerText.trim() === 'หยุดภาพ'
+            && !document.querySelector('#trouble').textContent), 'but a sound that somebody starts is seen: the orb moves');
         await context.close();
     }
     await layout(browser, kind);
