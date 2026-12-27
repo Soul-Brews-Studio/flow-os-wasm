@@ -365,6 +365,17 @@ async function whole(kind) {
         check(/^800: .*while it drew/.test(said), `a tab that crashes and is loaded again: "${said.slice(0, 80)}…"`);
         await context.close().catch(() => {});
     }
+    if (kind === 'firefox') {                                  // a computer without a loudspeaker
+        const mute = await browsers.firefox.launch({...options, env: {...process.env, PULSE_SERVER: 'unix:/nowhere'}}), {context, p} = await open(mute);
+        await running(p);
+        await p.click('#example');
+        const says = () => /has not started the sound/.test(document.querySelector('#trouble').textContent);
+        const told = await until(p, says);
+        await p.click('#example');                             // that ends it
+        check(told && await until(p, () => !document.querySelector('#trouble').textContent), 'without a loudspeaker no sound begins: the page says it, until somebody stops it');
+        await context.close();
+        await mute.close();
+    }
     for (const [what, script] of [['no OffscreenCanvas', () => { delete HTMLCanvasElement.prototype.transferControlToOffscreen; }], ['no WebAssembly', () => { delete globalThis.WebAssembly; }]]) {
         const {context, p} = await open(browser, {}, script);
         check(await until(p, () => /too old/.test(document.querySelector('#note').textContent)), `${what}: "${(await p.innerText('#note')).slice(0, 60)}…"`);

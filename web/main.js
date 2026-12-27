@@ -10,6 +10,7 @@ const WORDS = {
         learn: 'ถอดเสียงเป็นข้อความ (โหลด 34 MB)', loads: p => `กำลังโหลดโมเดล ${p}%`, checks: 'กำลังเปิดโมเดล', learned: 'พร้อมถอดเสียงภาษาไทย',
         denied: 'เบราว์เซอร์ไม่ให้ใช้ไมค์ กดอนุญาตไมค์ของหน้านี้ในตั้งค่าเบราว์เซอร์ แล้วลองอีกครั้ง', none: 'หาไมค์ไม่เจอ เสียบไมค์แล้วลองอีกครั้ง',
         gone: 'ไมค์หลุดไปแล้ว', busy: 'โปรแกรมอื่นใช้ไมค์อยู่ ปิดโปรแกรมนั้นแล้วลองอีกครั้ง', insecure: 'ไมค์ใช้ได้เฉพาะหน้า https',
+        still: 'เบราว์เซอร์ยังไม่เริ่มเสียงให้ คลิกในหน้านี้อีกครั้ง ถ้ายังเงียบอยู่ ต่อลำโพงหรือหูฟังก่อน บางเบราว์เซอร์ไม่มีลำโพงก็ไม่ฟังไมค์ด้วย',
         offline: 'โหลดไม่สำเร็จ เช็กอินเทอร์เน็ตแล้วกดอีกครั้ง', missing: 'ไม่มีไฟล์โมเดลอยู่ที่นี่ ถ้ารันเอง ใช้ tools/model.sh แล้วสั่ง ./build อีกครั้ง', model: why => `ใช้โมเดลไม่ได้: ${why}`, old: 'เบราว์เซอร์นี้เก่าเกินไป ใช้ Chrome 97, Firefox 105, Safari 16.4 หรือใหม่กว่า',
         load: 'โหลดหน้านี้ไม่ครบ เช็กอินเทอร์เน็ต แล้วเปิดหน้านี้ใหม่',
         broken: 'ระบบล่มแล้ว บรรทัดสุดท้ายของ log อยู่บนจอ', copy: 'คัดลอก', copied: 'คัดลอกแล้ว', took: (s, ms) => `${s} วินาที ใช้เวลาถอด ${ms} วินาที`,
@@ -23,6 +24,7 @@ const WORDS = {
         learn: 'Speech to text (34 MB)', loads: p => `Loading the model: ${p}%`, checks: 'Opening the model', learned: 'Ready to write down Thai',
         denied: 'The browser does not allow the microphone. Allow it for this page in the settings of the browser, then try again.', none: 'No microphone was found. Plug one in and try again.',
         gone: 'The microphone is gone.', busy: 'Another program uses the microphone. Close it and try again.', insecure: 'The microphone works on https pages only.',
+        still: 'The browser has not started the sound yet. Click on this page once more. If that does not help, connect a loudspeaker or headphones: without one, some browsers do not listen either.',
         offline: 'It could not be loaded. Check your connection, then press the button again.', missing: 'The model is not here. If you run this yourself: tools/model.sh fetches it, then ./build again.', model: why => `The model cannot be used: ${why}`, old: 'This browser is too old. It takes Chrome 97, Firefox 105, Safari 16.4 or a newer one.',
         load: 'A part of this page could not be loaded. Check your connection, then open the page again.',
         broken: 'The system has crashed. The last lines of its log are on the screen.', copy: 'Copy', copied: 'Copied', took: (s, ms) => `${s} s of speech, written in ${ms} s`,
@@ -305,6 +307,12 @@ function plug(me, name) {
     me.node.port.postMessage({way: port1}, [port1]);
     tell('plug', {there: true, rate: RATE, name, way: port2}, [port2]);
     plugged = true;
+    const begin = me.sound.currentTime;                        // this clock runs as soon as there is sound. Firefox has none on a computer without a loudspeaker
+    const look = setInterval(() => {
+        const fine = me.sound.currentTime > begin || voice !== me, told = shown.get('trouble')?.[0] === 'still';
+        if (fine) clearInterval(look);
+        if (fine === told) put('trouble', fine ? '' : 'still');
+    }, 3000);
 }
 
 function quiet(unplugged = true) {
