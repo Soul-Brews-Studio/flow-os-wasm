@@ -1,0 +1,45 @@
+# Builds the page, tests it, and only then publishes it on GitHub Pages
+name: page
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: page-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: The model for speech to text
+        run: tools/model.sh
+      - name: Build
+        run: ./build
+      - name: The parts, native with sanitizers and as WebAssembly
+        run: docker run --rm --user "$(id -u):$(id -g)" --network none --tmpfs /tmp:exec,mode=1777 -v "$PWD:/repo" -w /repo "$(./build --box)" test/core.sh
+      - name: The whole system without a browser
+        run: docker run --rm --user "$(id -u):$(id -g)" --network none -v "$PWD:/repo" -w /repo "$(./build --box)" node test/system.mjs .work/model/ears.bin
+      - name: The page in Chromium, Firefox and WebKit
+        run: test/page.sh
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.page.outputs.page_url }}
+    steps:
+      - id: page
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

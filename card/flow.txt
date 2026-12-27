@@ -1,0 +1,23 @@
+# Settings of this system, which shows a voice as a moving orb.
+# One setting on each line. A line that starts with # does nothing. Save, and it starts again with the new ones.
+# On a Raspberry Pi the same file is on the SD card. There it also has lines for Wi-Fi, for a keyboard and for ssh.
+
+# The picture, from 640x400 to 1920x1200. Without this line the page chooses. Fewer points: faster.
+# screen = 1280x720
+
+# At most so many pictures a second, 1 to 60. Fewer of them: the computer stays cooler
+fps = 60
+
+# How the orb looks at the start: porthole or voice. Lines of text on it: on or off.
+look = porthole
+text = on
+
+# The bars of the porthole point in, those of the voice box out. This turns them around: bars = out, or bars = in.
+# The space bar does it, too, while the system runs.
+# bars = out
+
+# How loud the microphone counts, from -20 to 40 dB. On a keyboard: + and -
+gain = 0
+
+# Speech to text, if there is a model for it on this card (ears.bin): on or off. Your browser does it by itself, and nothing leaves it.
+speech = on

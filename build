@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Builds the page into site/, in a tool box of its own: only docker is needed.
+#   ./build            everything
+#   ./build --here     with the tools of this computer: clang 19, lld 19 and wasi-libc, as in tools/Dockerfile
+#   ./build --box      makes only the box, and says its name: for the tests
+set -euo pipefail
+cd "$(dirname "$0")"
+if [ "${1:-}" != --here ]; then
+  box=flow-os-wasm-tools:$(sha256sum tools/Dockerfile | cut -c1-12)
+  docker image inspect "$box" > /dev/null 2>&1 || docker build -t "$box" - < tools/Dockerfile >&2
+  [ "${1:-}" != --box ] || { echo "$box"; exit; }
+  exec docker run --rm --user "$(id -u):$(id -g)" --network none -v "$PWD:/repo" -w /repo "$box" ./build --here
+fi
+
+version=$(cat VERSION)
+flags="--target=wasm32-wasi --sysroot=/usr -isystem /usr/include/wasm32-wasi -O3 -msimd128 -mbulk-memory -std=gnu11 -DVERSION=\"$version\"
+  -Wall -Wextra -Wno-unknown-pragmas -ffunction-sections -fdata-sections"
+link="-L/usr/lib/wasm32-wasi -nostartfiles -Wl,--no-entry -Wl,--gc-sections -Wl,-z,stack-size=1048576 -Wl,--export-memory -Wl,--strip-all -lm"
+rm -r site 2> /dev/null || true
+mkdir -p site .work
+core=src/core
+# shellcheck disable=SC2086
+{
+  clang-19 $flags $link -o site/flow.wasm src/web/{main,card,picture,listen,shell,state}.c \
+    $core/{flow,sound,letters,letters-px,thai,thai-font,thai-words,said,console,pointer,settings,phrase,text}.c
+  clang-19 $flags $link -Wl,--max-memory=536870912 -o site/ears.wasm src/web/ears.c \
+    $core/{ears,ears-file,ears-math,ears-mel,ears-tidy,ears-words,text}.c
+}
+cp -r web/. site/
+cp test/moon.wav card/flow.txt site/
+cp LICENCES.md site/LICENCES.txt
+cp LICENSE site/LICENSE.txt
+rm site/icons.txt
+touch site/.nojekyll
+
+# The model for speech to text is not in this repository: tools/model.sh fetches it. Without it the page can do everything else
+mkdir -p site/model
+[ ! -f .work/model/ears.bin ] || cp .work/model/* site/model/
+
+VERSION=$version MODEL=$(cut -d' ' -f1 model.sha256) python3 -I - site <<'PY'
+import os, pathlib, sys
+site = pathlib.Path(sys.argv[1])
+kb = lambda name: str(round((site / name).stat().st_size / 1000))
+said = {"@VERSION@": os.environ["VERSION"], "@MODEL@": os.environ["MODEL"], "@FLOW_KB@": kb("flow.wasm"), "@EARS_KB@": kb("ears.wasm"),
+        "@ICONS@\n": pathlib.Path("web/icons.txt").read_text()}
+for name in ("index.html", "main.js"):
+    text = (site / name).read_text()
+    for mark, words in said.items():
+        text = text.replace(mark, words)
+    (site / name).write_text(text)
+PY
+find site -type f -printf '%s %P\n' | sort -k2

@@ -1,0 +1,5 @@
+# Chromium, Firefox and WebKit for test/page.mjs, which finds everything it needs in here: it runs without a network. PulseAudio is the sound card:
+# without one, Firefox plays nothing. What comes out of its loudspeaker "room" goes into the microphone
+FROM mcr.microsoft.com/playwright:v1.57.0-noble@sha256:3bed4b1a12f2338642f3d8cba28e291deef3c66bd4a964bbeb3e57bbff511dbd
+RUN apt-get update && apt-get install -y --no-install-recommends pulseaudio pulseaudio-utils && rm -rf /var/lib/apt/lists/*
+RUN mkdir /opt/page && cd /opt/page && npm init -y > /dev/null && npm install --no-audit --no-fund playwright-core@1.57.0 axe-core@4.11.0

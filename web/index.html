@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="th" data-tongue="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flow OS บนเว็บ: พูดแล้ว orb ขยับตามเสียง</title>
+<meta name="description" content="ระบบเล็ก ๆ ที่เขียนไว้ให้ Raspberry Pi แบบไม่มี Linux รันจริงในเบราว์เซอร์เป็น WebAssembly วาด orb ตามเสียงคุณ และถอดเสียงพูดภาษาไทยเป็นข้อความในเครื่องคุณเอง">
+<meta property="og:title" content="Flow OS on the web: talk, and the orb moves with your voice">
+<meta property="og:description" content="A tiny system written for a bare Raspberry Pi, running in the browser as WebAssembly. No GPU, no server, Thai speech to text on your own computer.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://soul-brews-studio.github.io/flow-os-wasm/">
+<meta property="og:image" content="https://soul-brews-studio.github.io/flow-os-wasm/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#04070d">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; media-src 'self' blob:; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="main.js" type="module"></script>
+</head>
+<body>
+<svg class="store" aria-hidden="true">
+@ICONS@
+</svg>
+
+<header>
+  <a class="mark" href="./"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12"/><path d="M16 17c-5-1-7-5-4-8 3 0 5 3 4 8zm0 0c5 1 7 5 4 8-3 0-5-3-4-8z"/></svg>Flow OS</a>
+  <nav>
+    <a href="#how"><span lang="th">ทำงานยังไง</span><span lang="en">How it works</span></a>
+    <a href="https://github.com/Soul-Brews-Studio/flow-os-wasm">GitHub</a>
+    <button id="tongue" type="button"><span lang="th">English</span><span lang="en">ไทย</span></button>
+  </nav>
+</header>
+
+<main>
+<section class="stage">
+  <h1><span lang="th">พูดกับหน้านี้ แล้ว orb จะขยับตามเสียงคุณ</span><span lang="en">Talk to this page, and the orb moves with your voice</span></h1>
+
+  <div class="monitor" id="monitor" tabindex="0" role="application">
+    <canvas id="screen" width="1280" height="720"></canvas>
+    <p class="note" id="note" role="status"><span lang="th">กำลังเปิดเครื่อง</span><span lang="en">Starting</span></p>
+    <noscript><p class="note">หน้านี้ต้องใช้ JavaScript<br>This page needs JavaScript.</p></noscript>
+  </div>
+
+  <div class="plugs">
+    <button class="first" id="speak" type="button"><svg aria-hidden="true"><use href="#i-mic"/></svg><span id="speak-words"><span lang="th">ใช้ไมค์ของฉัน</span><span lang="en">Use my microphone</span></span></button>
+    <button id="example" type="button"><svg aria-hidden="true"><use href="#i-play"/></svg><span id="example-words"><span lang="th">ฟังประโยคตัวอย่าง</span><span lang="en">Play the example</span></span></button>
+    <button id="learn" type="button"><svg aria-hidden="true"><use href="#i-captions"/></svg><span id="learn-words"><span lang="th">ถอดเสียงเป็นข้อความ (โหลด 34 MB)</span><span lang="en">Speech to text (34 MB)</span></span><i id="progress"></i></button>
+  </div>
+  <p class="promise" id="trouble" role="status"></p>
+  <p class="promise"><span lang="th">เสียงไม่ออกจากเบราว์เซอร์ของคุณ หน้านี้ไม่มี server อยู่ข้างหลัง</span><span lang="en">The sound never leaves your browser. There is no server behind this page.</span></p>
+
+  <div class="knobs">
+    <button data-key="v" type="button"><svg aria-hidden="true"><use href="#i-eye"/></svg><span lang="th">เปลี่ยนหน้าตา</span><span lang="en">Other look</span><kbd>V</kbd></button>
+    <button id="power" type="button"><svg aria-hidden="true"><use href="#i-flame"/></svg><span lang="th">กดค้างให้ไฟลุก</span><span lang="en">Hold for flames</span><kbd>Ctrl</kbd></button>
+    <button data-key="h" type="button"><svg aria-hidden="true"><use href="#i-type"/></svg><span lang="th">ตัวหนังสือ</span><span lang="en">Text</span><kbd>H</kbd></button>
+    <button data-key="F1" type="button"><svg aria-hidden="true"><use href="#i-terminal"/></svg><span lang="th">shell บนจอ</span><span lang="en">Shell on the screen</span><kbd>F1</kbd></button>
+    <button id="pause" type="button" aria-pressed="false"><svg aria-hidden="true"><use href="#i-pause"/></svg><span lang="th">หยุดภาพ</span><span lang="en">Pause</span></button>
+    <button id="large" type="button"><svg aria-hidden="true"><use href="#i-maximize"/></svg><span lang="th">เต็มจอ</span><span lang="en">Full screen</span></button>
+  </div>
+</section>
+
+<section class="lead">
+  <p><span lang="th">โค้ดชุดนี้เขียนไว้ให้ Raspberry Pi ที่ไม่มี Linux เลย ตอนนี้รันอยู่ในเบราว์เซอร์ของคุณเป็น WebAssembly วาดภาพเองทุก pixel โดยไม่ใช้ GPU และเขียนคำพูดภาษาไทยออกมาเป็นข้อความได้ในเครื่องคุณเอง</span><span lang="en">This code was written for a Raspberry Pi without any Linux. Now it runs in your browser as WebAssembly. It draws every pixel itself, without the GPU, and writes down spoken Thai on your own computer.</span></p>
+</section>
+
+<section class="ports" aria-label="Ports">
+  <div class="port" id="heard">
+    <h2><span lang="th">ที่ได้ยิน</span><span lang="en">What it heard</span></h2>
+    <ol id="texts" aria-live="polite"></ol>
+    <p class="empty" id="empty"><span lang="th">ยังไม่มีข้อความ กด “ถอดเสียงเป็นข้อความ” ข้างบนก่อน แล้วพูดภาษาไทย หรือฟังประโยคตัวอย่าง</span><span lang="en">Nothing yet. Press “Speech to text” above, then speak Thai or play the example.</span></p>
+    <label class="field" id="which-field" hidden><span><span lang="th">ไมค์ที่ใช้</span><span lang="en">Microphone</span></span><select id="which"></select></label>
+    <label class="file"><svg aria-hidden="true"><use href="#i-upload"/></svg><span lang="th">ถอดเสียงจากไฟล์</span><span lang="en">Write down a sound file</span><input id="file" type="file" accept="audio/*,video/mp4,.wav,.m4a,.mp3,.ogg"></label>
+  </div>
+
+  <div class="port" id="card">
+    <h2><span lang="th">การ์ด SD</span><span lang="en">SD card</span></h2>
+    <ul id="files"></ul>
+    <label for="settings">flow.txt</label>
+    <textarea id="settings" rows="9" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+    <p class="row"><button id="save" type="button"><svg aria-hidden="true"><use href="#i-rotate-ccw"/></svg><span lang="th">บันทึก แล้วเปิดเครื่องใหม่</span><span lang="en">Save and start again</span></button><button class="plain" id="original" type="button"><span lang="th">ใช้ไฟล์เดิม</span><span lang="en">Original file</span></button></p>
+  </div>
+
+  <div class="port" id="line">
+    <h2><span lang="th">พอร์ตอนุกรม</span><span lang="en">Serial port</span></h2>
+    <pre id="serial" role="log" tabindex="0"></pre>
+    <form id="shell"><label for="typed">flow&gt;</label><input id="typed" autocapitalize="off" autocomplete="off" spellcheck="false" enterkeyhint="send" placeholder="help"></form>
+    <p class="row chips"><button type="button" data-line="help">help</button><button type="button" data-line="mic">mic</button><button type="button" data-line="ps">ps</button><button type="button" data-line="state">state</button><button type="button" data-line="record 5 me.wav">record 5 me.wav</button><button type="button" data-line="crash">crash</button></p>
+  </div>
+</section>
+
+<section class="words" id="how">
+  <h2><span lang="th">โค้ดชุดเดียวกัน คนละเครื่อง</span><span lang="en">The same code on another machine</span></h2>
+  <p><span lang="th">บน Raspberry Pi ระบบนี้ต้องขับฮาร์ดแวร์เองทุกอย่าง ในหน้านี้เบราว์เซอร์รับงานนั้นไป ส่วนที่คิดและวาดเป็นไฟล์ C ชุดเดียวกัน</span><span lang="en">On a Raspberry Pi this system has to drive all the hardware itself. On this page the browser does that job. The part that thinks and draws is the same C code.</span></p>
+  <div class="way">
+    <div class="box"><b><span lang="th">ไมค์</span><span lang="en">Microphone</span></b><span><span lang="th">หรือไฟล์เสียง</span><span lang="en">or a sound file</span></span></div>
+    <i aria-hidden="true"></i>
+    <div class="box"><b>AudioWorklet</b><span><span lang="th">ตัดเป็นท่อน ท่อนละ 10 ms</span><span lang="en">cuts it into packets of 10 ms</span></span></div>
+    <i aria-hidden="true"></i>
+    <div class="box core"><b>Worker 1</b><code>flow.wasm</code><span><span lang="th">วิเคราะห์เสียง ตัดเป็นประโยค วาด orb กับตัวหนังสือ</span><span lang="en">analyses the sound, finds phrases, draws the orb and the letters</span></span></div>
+    <i aria-hidden="true"></i>
+    <div class="box"><b>Canvas</b><span><span lang="th">สูงสุด 60 ภาพต่อวินาที</span><span lang="en">up to 60 pictures a second</span></span></div>
+    <i class="down"><em><span lang="th">ประโยค</span><span lang="en">a phrase</span></em></i>
+    <i class="up"><em><span lang="th">ข้อความ</span><span lang="en">its text</span></em></i>
+    <div class="box ears core"><b>Worker 2</b><code>ears.wasm</code><span><span lang="th">โมเดลถอดเสียง 34 MB อยู่ในเครื่องคุณ</span><span lang="en">the speech model, 34 MB, on your computer</span></span></div>
+  </div>
+  <div class="wide"><table>
+    <thead><tr><td></td><th>Raspberry Pi</th><th><span lang="th">หน้านี้</span><span lang="en">This page</span></th></tr></thead>
+    <tbody>
+      <tr><th><span lang="th">จอ</span><span lang="en">Monitor</span></th><td><small>Raspberry Pi</small><span lang="th">HDMI สลับภาพสามหน้า</span><span lang="en">HDMI, three pages in turn</span></td><td><small><span lang="th">หน้านี้</span><span lang="en">This page</span></small><span lang="th">canvas ใน worker</span><span lang="en">A canvas in a worker</span></td></tr>
+      <tr><th><span lang="th">ไมค์</span><span lang="en">Microphone</span></th><td><small>Raspberry Pi</small><span lang="th">driver ของ USB หรือ HAT สองไมค์</span><span lang="en">Its own driver, for USB or a two-microphone HAT</span></td><td><small><span lang="th">หน้านี้</span><span lang="en">This page</span></small><span lang="th">AudioWorklet ส่งมาทีละ 10 ms</span><span lang="en">An AudioWorklet, in packets of 10 ms</span></td></tr>
+      <tr><th><span lang="th">คีย์บอร์ดกับเมาส์</span><span lang="en">Keyboard and mouse</span></th><td><small>Raspberry Pi</small><span lang="th">driver ของ USB</span><span lang="en">Its own USB driver</span></td><td><small><span lang="th">หน้านี้</span><span lang="en">This page</span></small><span lang="th">event ของเบราว์เซอร์</span><span lang="en">Events of the browser</span></td></tr>
+      <tr><th><span lang="th">ไฟล์</span><span lang="en">Files</span></th><td><small>Raspberry Pi</small><span lang="th">การ์ด SD</span><span lang="en">An SD card</span></td><td><small><span lang="th">หน้านี้</span><span lang="en">This page</span></small><span lang="th">หน่วยความจำของหน้าเว็บ</span><span lang="en">The memory of the page</span></td></tr>
+      <tr><th><span lang="th">เน็ต Wi-Fi ssh</span><span lang="en">Network, Wi-Fi, ssh</span></th><td><small>Raspberry Pi</small><span lang="th">มีครบในตัว</span><span lang="en">Has all of them</span></td><td><small><span lang="th">หน้านี้</span><span lang="en">This page</span></small><span lang="th">ไม่มี</span><span lang="en">None</span></td></tr>
+      <tr class="same"><th><span lang="th">orb ตัวหนังสือ วิเคราะห์เสียง shell</span><span lang="en">Orb, letters, sound, shell</span></th><td colspan="2"><span lang="th">C ชุดเดียวกัน เป็น WebAssembly @FLOW_KB@ KB</span><span lang="en">The same C code: @FLOW_KB@ KB of WebAssembly</span></td></tr>
+      <tr class="same"><th><span lang="th">ถอดเสียงเป็นข้อความ</span><span lang="en">Speech to text</span></th><td colspan="2"><span lang="th">engine C ชุดเดียวกัน @EARS_KB@ KB อยู่ใน worker อีกตัว ภาพเลยไม่สะดุดตอนมันคิด</span><span lang="en">The same C engine: @EARS_KB@ KB, in a second worker, so that the picture moves on while it thinks</span></td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section class="words two">
+  <div>
+    <h2><span lang="th">อะไรจริง</span><span lang="en">What is real</span></h2>
+    <ul>
+      <li><span lang="th">ทุก pixel คำนวณในหน้านี้ ด้วย thread เดียว ไม่มีวิดีโอ ไม่มี WebGL</span><span lang="en">Every pixel is computed on this page by one thread. No video, no WebGL.</span></li>
+      <li><span lang="th">ข้อความมาจากโมเดลที่รันในเครื่องคุณ ปิดเน็ตหลังโหลดเสร็จก็ยังถอดเสียงได้</span><span lang="en">The text comes from a model on your computer. Once it is loaded, you can switch the network off.</span></li>
+      <li><span lang="th">test ของโค้ด C ชุดนี้ผ่านทั้งแบบ native และแบบ WebAssembly</span><span lang="en">The tests of this C code pass both as a native program and as WebAssembly.</span></li>
+    </ul>
+  </div>
+  <div>
+    <h2><span lang="th">อะไรยังไม่ใช่</span><span lang="en">What it is not</span></h2>
+    <ul>
+      <li><span lang="th">ไม่ใช่ตัวจำลอง Raspberry Pi ในหน้านี้ไม่มี kernel และไม่มี driver</span><span lang="en">It is no emulated Raspberry Pi. There is no kernel and no driver on this page.</span></li>
+      <li><span lang="th">ตัวที่รันบน Raspberry Pi ลองแล้วแค่ใน emulator (QEMU) ยังไม่มีใครลองกับบอร์ดจริง และยังไม่ได้เปิด source</span><span lang="en">The Raspberry Pi version has only run in an emulator (QEMU) so far. Nobody has tried it on a real board yet, and its source is not public.</span></li>
+      <li><span lang="th">ถอดเสียงได้แค่ภาษาไทย เป็นโมเดลเล็ก ประโยคอ่านออกเสียงผิดราว 9 ใน 100 ตัวอักษร</span><span lang="en">It writes down Thai only. It is a small model: about 9 of 100 letters are wrong in sentences that somebody reads out.</span></li>
+    </ul>
+  </div>
+</section>
+
+<section class="words" id="run">
+  <h2><span lang="th">เอาไปรันเอง</span><span lang="en">Run it yourself</span></h2>
+  <p><span lang="th">ใช้แค่ docker ตัว compiler อยู่ในกล่องของมันเอง</span><span lang="en">All you need is docker. The compiler comes in a box of its own.</span></p>
+  <pre class="code" tabindex="0">git clone https://github.com/Soul-Brews-Studio/flow-os-wasm
+cd flow-os-wasm
+./build
+python3 -m http.server -d site 8000</pre>
+</section>
+</main>
+
+<footer>
+  <p><span lang="th">โค้ดเปิดภายใต้ GPL-3.0-or-later</span><span lang="en">The code is open under GPL-3.0-or-later.</span> <a href="https://github.com/Soul-Brews-Studio/flow-os-wasm">github.com/Soul-Brews-Studio/flow-os-wasm</a> <span class="version">@VERSION@</span></p>
+  <p><span lang="th">โมเดลถอดเสียง:</span><span lang="en">Speech model:</span> Based on OpenThai2.1 ASR Edge made available by iApp Technology Co., Ltd. under the OpenThai Community License 1.1. Modified by Soul Brews Studio. <a href="model/LICENSE.txt">License</a> <a href="model/NOTICE.txt">Notice</a></p>
+  <p><span lang="th">ประโยคตัวอย่างมาจาก</span><span lang="en">The example sentence is from</span> <a href="https://huggingface.co/datasets/google/fleurs">FLEURS</a> (Google, CC BY 4.0). <span lang="th">ฟอนต์ IBM Plex Sans Thai กับ JetBrains Mono (OFL) ไอคอน Lucide (ISC)</span><span lang="en">Fonts: IBM Plex Sans Thai and JetBrains Mono (OFL). Icons: Lucide (ISC).</span> <a href="LICENCES.txt"><span lang="th">licence ทั้งหมด</span><span lang="en">All licences</span></a></p>
+</footer>
+</body>
+</html>
