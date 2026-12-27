@@ -51,7 +51,7 @@ async function load(it) {
     if (how === COMES || how === READY) return;
     is(COMES);
     try {
-        const [{instance}, model] = await Promise.all([WebAssembly.instantiateStreaming(fetch(it.wasm), {}).catch(async () => WebAssembly.instantiate(await (await fetch(it.wasm)).arrayBuffer(), {})), get(it.model)]);
+        const [{instance}, model] = await Promise.all([WebAssembly.instantiate(it.wasm, {}), get(it.model)]);
         x = instance.exports;
         const p = x.take(model.length);
         if (!p) throw new Error('there is not enough memory');

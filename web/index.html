@@ -14,7 +14,7 @@
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#04070d">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; media-src 'self' blob:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval'; worker-src blob:; connect-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; media-src 'self' blob:; base-uri 'none'; form-action 'none'">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 <script src="main.js" type="module"></script>
@@ -39,7 +39,7 @@
 
   <div class="monitor" id="monitor" tabindex="0" role="application">
     <canvas id="screen" width="1280" height="720"></canvas>
-    <p class="note" id="note" role="status"><span lang="th">กำลังเปิดเครื่อง</span><span lang="en">Starting</span></p>
+    <div class="note"><p id="note" role="status"><span lang="th">กำลังเปิดเครื่อง</span><span lang="en">Starting</span></p><button id="again" type="button" hidden><span lang="th">เปิดเครื่องใหม่</span><span lang="en">Start again</span></button></div>
     <noscript><p class="note">หน้านี้ต้องใช้ JavaScript<br>This page needs JavaScript.</p></noscript>
   </div>
 
@@ -67,11 +67,12 @@
 
 <section class="ports" aria-label="Ports">
   <div class="port" id="heard">
-    <h2><span lang="th">ที่ได้ยิน</span><span lang="en">What it heard</span></h2>
+    <h2><span lang="th">สิ่งที่ได้ยิน</span><span lang="en">What it heard</span></h2>
     <ol id="texts" aria-live="polite"></ol>
     <p class="empty" id="empty"><span lang="th">ยังไม่มีข้อความ กด “ถอดเสียงเป็นข้อความ” ข้างบนก่อน แล้วพูดภาษาไทย หรือฟังประโยคตัวอย่าง</span><span lang="en">Nothing yet. Press “Speech to text” above, then speak Thai or play the example.</span></p>
     <label class="field" id="which-field" hidden><span><span lang="th">ไมค์ที่ใช้</span><span lang="en">Microphone</span></span><select id="which"></select></label>
     <label class="file"><svg aria-hidden="true"><use href="#i-upload"/></svg><span lang="th">ถอดเสียงจากไฟล์</span><span lang="en">Write down a sound file</span><input id="file" type="file" accept="audio/*,video/mp4,.wav,.m4a,.mp3,.ogg"></label>
+    <p class="empty" id="about" role="status"></p>
   </div>
 
   <div class="port" id="card">
@@ -79,7 +80,7 @@
     <ul id="files"></ul>
     <label for="settings">flow.txt</label>
     <textarea id="settings" rows="9" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
-    <p class="row"><button id="save" type="button"><svg aria-hidden="true"><use href="#i-rotate-ccw"/></svg><span lang="th">บันทึก แล้วเปิดเครื่องใหม่</span><span lang="en">Save and start again</span></button><button class="plain" id="original" type="button"><span lang="th">ใช้ไฟล์เดิม</span><span lang="en">Original file</span></button></p>
+    <p class="row"><button id="save" type="button"><svg aria-hidden="true"><use href="#i-rotate-ccw"/></svg><span lang="th">บันทึก แล้วเปิดเครื่องใหม่</span><span lang="en">Save and start again</span></button><button class="plain" id="original" type="button"><span lang="th">กลับไปใช้ไฟล์ตั้งต้น</span><span lang="en">Original file</span></button></p>
   </div>
 
   <div class="port" id="line">
@@ -92,7 +93,7 @@
 
 <section class="words" id="how">
   <h2><span lang="th">โค้ดชุดเดียวกัน คนละเครื่อง</span><span lang="en">The same code on another machine</span></h2>
-  <p><span lang="th">บน Raspberry Pi ระบบนี้ต้องขับฮาร์ดแวร์เองทุกอย่าง ในหน้านี้เบราว์เซอร์รับงานนั้นไป ส่วนที่คิดและวาดเป็นไฟล์ C ชุดเดียวกัน</span><span lang="en">On a Raspberry Pi this system has to drive all the hardware itself. On this page the browser does that job. The part that thinks and draws is the same C code.</span></p>
+  <p><span lang="th">บน Raspberry Pi ระบบนี้ต้องคุมฮาร์ดแวร์เองทุกอย่าง ในหน้านี้เบราว์เซอร์รับงานนั้นไป ส่วนที่คิดและวาดเป็นไฟล์ C ชุดเดียวกัน</span><span lang="en">On a Raspberry Pi this system has to drive all the hardware itself. On this page the browser does that job. The part that thinks and draws is the same C code.</span></p>
   <div class="way">
     <div class="box"><b><span lang="th">ไมค์</span><span lang="en">Microphone</span></b><span><span lang="th">หรือไฟล์เสียง</span><span lang="en">or a sound file</span></span></div>
     <i aria-hidden="true"></i>
@@ -133,16 +134,17 @@
     <ul>
       <li><span lang="th">ไม่ใช่ตัวจำลอง Raspberry Pi ในหน้านี้ไม่มี kernel และไม่มี driver</span><span lang="en">It is no emulated Raspberry Pi. There is no kernel and no driver on this page.</span></li>
       <li><span lang="th">ตัวที่รันบน Raspberry Pi ลองแล้วแค่ใน emulator (QEMU) ยังไม่มีใครลองกับบอร์ดจริง และยังไม่ได้เปิด source</span><span lang="en">The Raspberry Pi version has only run in an emulator (QEMU) so far. Nobody has tried it on a real board yet, and its source is not public.</span></li>
-      <li><span lang="th">ถอดเสียงได้แค่ภาษาไทย เป็นโมเดลเล็ก ประโยคอ่านออกเสียงผิดราว 9 ใน 100 ตัวอักษร</span><span lang="en">It writes down Thai only. It is a small model: about 9 of 100 letters are wrong in sentences that somebody reads out.</span></li>
+      <li><span lang="th">ถอดเสียงได้แค่ภาษาไทย เป็นโมเดลเล็ก ประโยคที่มีคนอ่านออกเสียง ถอดผิดราว 9 ใน 100 ตัวอักษร</span><span lang="en">It writes down Thai only. It is a small model: about 9 of 100 letters are wrong in sentences that somebody reads out.</span></li>
     </ul>
   </div>
 </section>
 
 <section class="words" id="run">
   <h2><span lang="th">เอาไปรันเอง</span><span lang="en">Run it yourself</span></h2>
-  <p><span lang="th">ใช้แค่ docker ตัว compiler อยู่ในกล่องของมันเอง</span><span lang="en">All you need is docker. The compiler comes in a box of its own.</span></p>
+  <p><span lang="th">ใช้แค่ docker ตัว compiler อยู่ใน container แล้ว</span><span lang="en">All you need is docker. The compiler comes in a box of its own.</span></p>
   <pre class="code" tabindex="0">git clone https://github.com/Soul-Brews-Studio/flow-os-wasm
 cd flow-os-wasm
+tools/model.sh
 ./build
 python3 -m http.server -d site 8000</pre>
 </section>

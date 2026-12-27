@@ -14,6 +14,7 @@ const {instance: {exports: x}} = await WebAssembly.instantiate(fs.readFileSync(a
     tell: (kind, p, n) => { const s = from(x.memory, p, n).toString(); if (kind) out += s; else log += s; },
     phrase: (p, n, number) => phrases.push({number, sound: from(x.memory, p, n * 2)}),
     file: (name, p, n) => files.push({name: text(x.memory, name), data: from(x.memory, p, n)}),
+    reading: () => {},
     again: () => { out += '(again)\n'; },
     clock: () => clock,
 }});

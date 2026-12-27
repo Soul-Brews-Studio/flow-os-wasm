@@ -95,8 +95,9 @@ const char *mic_record(int seconds, const char *name, struct shell *s)
 {
     if (!mic.there) return "there is no microphone";
     if (recording.file) return "one after the other: something is being recorded";
-    if (card_find(name)) return "it exists already";
     if (strlen(name) >= CARD_NAME) return "this name is too long";
+    const size_t end = strlen(name);
+    if (card_find(name) && (end < 4 || strcmp(name + end - 4, ".wav"))) return "it exists already";       // a new recording takes the place of an older one
     recording = (struct recording){ .all = (uint32_t)seconds * mic.rate, .rate = mic.rate, .asks = s };
     text(recording.name, sizeof recording.name, "%s", name);
     recording.file = room(HEAD + (size_t)recording.all * 4);
@@ -183,6 +184,7 @@ const char *speech_hear(const struct file *f, struct shell *s)
             }
             hear_begin(fmt.rate);                              // first the end of what the microphone has heard
             reading = (struct reading){ to, n, 0, fmt.rate, speech.phrases, speech.phrases, s };
+            page_reading(1);
             return NULL;
         }
         if (size > left) break;
@@ -210,6 +212,7 @@ static void read_on(void)
     if (r->told == r->before) shell_print(r->asks, "no voice in it\n");
     free(r->sound);
     r->sound = NULL;
+    page_reading(0);
 }
 
 // ---- the one that writes

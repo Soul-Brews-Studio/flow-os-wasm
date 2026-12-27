@@ -369,7 +369,7 @@ static void test_moon(void)
     bool there = moon();
     struct found f = hear(16000, 2000, 480, 0, 0, stereo(), length, NULL);
     check(there && !f.bad && phrases(&f) == 1 && f.e[1].samples > 6 * SECOND, "moon.wav as a file, from its first sample: one phrase");
-    // From the other end of the room: its loudest sample is 108 of 32768 now, and m5's engine still writes every word of it
+    // From the other end of the room: its loudest sample is 108 of 32768 now, and an engine still writes every word of it
     for (int i = 0; i < length; i++) x[i] = nearbyint(x[i] * 0.1);
     f = hear(16000, 2000, 480, 0, 0, stereo(), length, NULL);
     check(there && !f.bad && phrases(&f) == 1 && f.e[1].samples > 6 * SECOND, "moon.wav 20 dB quieter: still one phrase, not in pieces");

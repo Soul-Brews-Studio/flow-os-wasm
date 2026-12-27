@@ -14,8 +14,9 @@ const server = http.createServer((q, a) => {
     const at = decodeURIComponent(new URL(q.url, 'http://x').pathname), file = path.join(root, path.normalize(at.slice(HOME.length - 1)));
     asked.push(`${q.method} ${at}`);
     const name = file.endsWith(path.sep) ? path.join(file, 'index.html') : file;
-    if (!at.startsWith(HOME) || !fs.existsSync(name) || spoiled === 404 && at.endsWith('ears.bin')) return a.writeHead(404).end('no');
-    a.writeHead(200, {'content-type': TYPES[name.split('.').pop()] ?? 'application/octet-stream', 'content-length': fs.statSync(name).size});
+    if (!at.startsWith(HOME) || !fs.existsSync(name) || spoiled === path.basename(name)) return a.writeHead(404).end('no');
+    a.writeHead(200, {'content-type': TYPES[name.split('.').pop()] ?? 'application/octet-stream', ...spoiled !== 'frames' && {'content-length': fs.statSync(name).size}});
+    if (spoiled === 'frames' && at.endsWith('system.js')) a.write(`{ const f = requestAnimationFrame; let over = false; new BroadcastChannel('frames').onmessage = () => { over = true; }; self.requestAnimationFrame = g => over ? 0 : f(g); }\n`);
     if (spoiled !== 'bytes' || !at.endsWith('ears.bin')) return fs.createReadStream(name).pipe(a);
     const wrong = fs.readFileSync(name);
     wrong[12345678] ^= 1;
@@ -32,14 +33,25 @@ const until = async (p, f, arg, ms = 15000) => {               // a page that ha
         try { if (await p.evaluate(f, arg)) return true; } catch { /* see above */ }
     return false;
 };
-const moon = 'ดวงจันทร์', newest = p => p.evaluate(() => document.querySelector('#texts q')?.textContent ?? '');
+const moon = 'ดวงจันทร์',                                         // the sentence says it twice
+     newest = p => p.evaluate(() => document.querySelector('#texts q')?.textContent ?? '');
+const about = (p, what) => until(p, what => new RegExp(what).test(document.querySelector('#about').textContent), what);
+const sentence = fs.readFileSync(path.join(root, 'moon.wav'));
+function wav(seconds, times) {                                 // silence, and so many times the sentence with some silence in front of it
+    const at = sentence.indexOf('data') + 8, one = sentence.subarray(at), quiet = Buffer.alloc(seconds * 32000);
+    const all = Buffer.concat([...Array(times)].flatMap(() => [quiet, one]).concat(quiet)), head = Buffer.from(sentence.subarray(0, at));
+    head.writeUInt32LE(all.length + at - 8, 4), head.writeUInt32LE(all.length, at - 4);
+    return Buffer.concat([head, all]);
+}
+const file = (name, buffer) => ({name, mimeType: 'audio/wav', buffer});
 const running = (p, n = 20) => until(p, n => globalThis.flow?.state?.screen.frames > n, n, 30000);
 
 // where: a browser, for a page in its private mode; or an open window with a profile on the disk. The size of the picture stays as it is, unless "slow"
 async function open(where, {slow, ...options} = {}, before) {
     const context = where.newContext ? await where.newContext({viewport: {width: 1280, height: 860}, locale: 'en-US', ...options}) : where, p = await context.newPage(), wrong = [];
-    // Firefox says the first when the page tries that; then it takes the other way. The second comes from the test tool, when it takes a picture
-    const known = /different sample-rate is currently not supported|Refused to apply a stylesheet because its hash/;
+    // Firefox says the first when the page tries that; then it takes the other way. The second comes from the test tool, when it takes a picture. The
+    // third is Firefox about the file that is no sound
+    const known = /different sample-rate is currently not supported|Refused to apply a stylesheet because its hash|Media resource blob:\S+ could not be decoded/;
     p.on('console', m => { if (['error', 'warning'].includes(m.type()) && !known.test(m.text())) wrong.push(`${m.type()}: ${m.text()}`); });
     p.on('pageerror', e => wrong.push(`error: ${e.message}`));
     if (!slow) await p.addInitScript(() => { globalThis.steady = true; });
@@ -89,8 +101,10 @@ async function whole(kind) {
     await p.focus('#monitor');
     await p.keyboard.press('v');
     check(await until(p, () => flow.state.look.voice && flow.state.look.outward), 'the key V: another look');
+    const top = await p.evaluate(async () => { for (let y = -1; y !== scrollY; await new Promise(done => setTimeout(done, 200))) y = scrollY; return scrollY; });
     await p.keyboard.press(' ');
-    check(await until(p, () => !flow.state.look.outward) && await p.evaluate(() => scrollY) === 0, 'the space bar turns the bars, and does not scroll the page');
+    const turned = await until(p, () => !flow.state.look.outward), down = await p.evaluate(() => scrollY) - top;
+    check(turned && !down, `the space bar turns the bars, and does not scroll the page${turned && !down ? '' : `: turned ${turned}, ${down} pixels down`}`);
     await p.keyboard.press('h');
     check(await until(p, () => !flow.state.look.text), 'the key H: no text');
     await p.keyboard.press('h');
@@ -105,7 +119,20 @@ async function whole(kind) {
     if (PICTURES) await p.screenshot({path: `${PICTURES}/${kind}-shell.png`});
     await p.keyboard.type('gain 0\n');
     await p.keyboard.press('F1');
+    await p.click('[data-key=F1]');
+    await p.keyboard.type('gain 5\n');
+    check(await until(p, () => flow.state.mic.gain === 5), 'its button: the keys go to the shell at once');
+    await p.keyboard.type('gain 0\n');
+    await p.keyboard.press('F1');
     await p.keyboard.press('v');
+    await until(p, () => !flow.state.look.voice);
+    await p.evaluate(() => {
+        document.activeElement.blur();
+        document.body.dispatchEvent(new KeyboardEvent('keydown', {key: 'อ', code: 'KeyV', bubbles: true, cancelable: true}));
+    });
+    check(await until(p, () => flow.state.look.voice), 'V without a click on the monitor, on a keyboard that is set to Thai');
+    await p.keyboard.press('v');
+    await until(p, () => !flow.state.look.voice);
     const box = await p.locator('#screen').boundingBox();
     await p.mouse.move(box.x + box.width / 4, box.y + box.height / 2);
     check(await until(p, () => Math.abs(flow.state.pointer.x - 320) < 3 && Math.abs(flow.state.pointer.y - 360) < 3), 'the mouse');
@@ -122,7 +149,7 @@ async function whole(kind) {
     // At its end there are 1.5 s of silence. With slow pictures the sound comes later, and the end of that silence is not waited for
     check(Math.abs(s.mic.frames / 48000 - 9) < .3 + s.screen.ms * .012, `${(s.mic.frames / 48000).toFixed(1)} s of sound have arrived`);
     await p.setInputFiles('#file', path.join(root, 'moon.wav'));
-    check(await until(p, () => /Speech to text/.test(document.querySelector('#trouble').textContent)), 'a sound file without a model: it says what to do first');
+    check(await about(p, 'Speech to text'), 'a sound file without a model: it says what to do first');
 
     if (MODEL) {
         await p.click('#learn');
@@ -135,6 +162,29 @@ async function whole(kind) {
         await until(p, () => !flow.state.mic.there);
         await p.setInputFiles('#file', {name: 'ทดสอบ my file.wav', mimeType: 'audio/wav', buffer: fs.readFileSync(path.join(root, 'moon.wav'))});
         check(await until(p, () => document.querySelectorAll('#texts q').length === 2, null, 40000) && (await newest(p)).includes(moon), `a sound file: ${await p.evaluate(() => document.querySelector('#files li:last-child').textContent)}`);
+        await until(p, () => !document.querySelector('#about').textContent && !flow.state.speech.busy);
+        await p.waitForTimeout(300);
+        await p.evaluate(all => {                              // both at the same moment, so that the first one is still being read
+            const input = document.querySelector('#file');
+            for (const [name, bytes] of all) {
+                const files = new DataTransfer();
+                files.items.add(new File([Uint8Array.from(atob(bytes), c => c.charCodeAt())], name, {type: 'audio/wav'}));
+                input.files = files.files;
+                input.dispatchEvent(new Event('change', {bubbles: true}));
+            }
+        }, [['seven.wav', wav(1.5, 7)], ['another.wav', wav(1, 1)]].map(([name, bytes]) => [name, bytes.toString('base64')]));
+        check(await about(p, 'One file after the other'), 'another one in the middle of it: the page says it');
+        check(await until(p, moon => document.querySelector('#texts q').textContent.split(moon).length === 15, moon, 60000) && await p.locator('#texts q').count() === 3
+            && /^seven\.wav: \d+\.\d s/.test(await p.innerText('#texts small')), `seven sentences in one file: one text (${await p.innerText('#texts small')})`);
+        await p.waitForTimeout(700);
+        await p.setInputFiles('#file', file('quiet.wav', wav(2, 0)));
+        check(await about(p, 'No speech was found'), 'a file without speech: the page says it');
+        await p.setInputFiles('#file', file('no.wav', Buffer.from('this is no sound')));
+        check(await about(p, 'no sound in this file'), 'and so with one that is no sound');
+        await p.setInputFiles('#file', file('long.wav', wav(601, 0)));
+        check(await about(p, 'longer than 10 minutes'), 'and with one that is too long');
+        await p.setInputFiles('#file', file('moon.wav', wav(1, 0)));
+        await about(p, 'No speech');
     }
 
     // the microphone is that of the box's sound card, and there somebody says the sentence
@@ -148,6 +198,12 @@ async function whole(kind) {
         await p.waitForTimeout(4000);
         const b = await now(p), rate = (b.mic.frames - a.mic.frames) / (b.up - a.up);
         check(Math.abs(rate - 48000) < 4000, `${Math.round(rate)} samples a second`);
+        for (let n = 1; n < 3; n++) {
+            await p.fill('#typed', 'record 1 me.wav');
+            await p.press('#typed', 'Enter');
+            await until(p, n => document.querySelector('#serial').textContent.split('me.wav: 1.0 seconds').length > n, n);
+        }
+        check((await p.innerText('#serial')).split('me.wav: 1.0 seconds').length === 3, 'record: a second time under the same name');
         await p.click('#speak');
         check(await until(p, () => !flow.state.mic.there), 'and it can be stopped');
     } else check(kind === 'webkit' && await p.evaluate(() => document.querySelector('#trouble').textContent.length > 10 && document.querySelector('#speak').innerText.trim() === 'Use my microphone'),
@@ -157,6 +213,11 @@ async function whole(kind) {
         await p.click('#texts button');
         check((await p.evaluate(() => navigator.clipboard.readText())).includes(moon), 'the copy button');
     }
+    await p.click('#example');
+    await until(p, () => flow.state.mic.name === 'moon.wav' && flow.state.mic.there);
+    await p.evaluate(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('none', 'NotFoundError')); });
+    await p.click('#speak');
+    check(await until(p, () => !flow.state.mic.there && /No microphone/.test(document.querySelector('#trouble').textContent)), 'no microphone in the middle of the example: then nothing is plugged in');
 
     await p.click('#pause');
     await until(p, () => document.querySelector('#pause').ariaPressed === 'true');
@@ -188,15 +249,19 @@ async function whole(kind) {
     check(await until(p, () => /crashed/.test(document.querySelector('#note').textContent)), 'a crash: the page says it');
     check(/stopped: /.test(await p.innerText('#serial')) && await until(p, () => document.querySelector('#screen').getBoundingClientRect().bottom > 200), 'its last words are at the serial port, and the monitor is in view');
     if (PICTURES) await p.screenshot({path: `${PICTURES}/${kind}-crash.png`});
-    await p.click('#note button');
-    check(await until(p, () => !document.querySelector('#note').textContent && flow.state.up < 60 && flow.state.screen.frames > 10), 'and starts the system again');
+    await p.click('#tongue');
+    const thai = await p.innerText('#again');
+    await p.click('#tongue');
+    check(thai === 'เปิดเครื่องใหม่' && await p.innerText('#again') === 'Start again', 'the button for a new start is there in both languages');
+    await p.click('#again');
+    check(await until(p, () => !document.querySelector('#note').textContent && document.querySelector('#again').hidden && flow.state.up < 60 && flow.state.screen.frames > 10), 'and starts the system again');
     await p.keyboard.press('v');                               // the button has given the keyboard to the monitor
     check(await until(p, () => flow.state.look.voice), 'and the keys work as before');
     await p.keyboard.press('v');
     if (MODEL) check(await until(p, () => flow.state.speech.ears === 'ready'), 'the model has survived it');
 
     {
-        const {p} = await open(window, {}, () => sessionStorage.setItem('doing', 'model'));
+        const {p} = await open(window, {}, () => sessionStorage.setItem('flow-os/doing', 'model'));
         const light = await running(p) && await until(p, () => /while it loaded the speech model/.test(document.querySelector('#trouble').textContent));
         await p.waitForTimeout(700);
         const s = await now(p);
@@ -204,6 +269,10 @@ async function whole(kind) {
         if (MODEL) {
             await p.click('#learn');
             check(await until(p, () => flow.state.speech.ears === 'ready', null, 60000), 'but with a click');
+            await context.setOffline(true);
+            await p.click('#example');
+            check(await until(p, moon => document.querySelector('#texts q')?.textContent.includes(moon), moon, 40000), 'without a network from here on: the example becomes text');
+            await context.setOffline(false);
         }
         await p.close();
     }
@@ -214,7 +283,14 @@ async function whole(kind) {
     await context.close();
 
     // what goes wrong before anything works
-    if (MODEL) for (const [how, words] of [[404, 'could not be loaded'], ['bytes', 'not complete']]) {
+    for (const name of ['flow.wasm', 'ears.js']) {
+        spoiled = name;
+        const {context, p} = await open(browser);
+        check(await until(p, () => /could not be loaded/.test(document.querySelector('#note').textContent)), `${name} is lost on the way: the page says it`);
+        spoiled = null;
+        await context.close();
+    }
+    if (MODEL) for (const [how, words] of [['ears.bin', 'The model is not here'], ['bytes', 'not complete']]) {
         spoiled = how;
         const {context, p} = await open(browser);
         await running(p, 1);
@@ -222,7 +298,48 @@ async function whole(kind) {
         const told = await until(p, w => document.querySelector('#trouble').textContent.includes(w), words, 60000);
         spoiled = null;
         await p.click('#learn');
-        check(told && await until(p, () => flow.state.speech.ears === 'ready', null, 60000), `a model that ${how === 404 ? 'is not there' : 'arrives damaged'}: the page says it, and the next try works`);
+        check(told && await until(p, () => flow.state.speech.ears === 'ready', null, 60000), `a model that ${how === 'bytes' ? 'arrives damaged' : 'is not there'}: the page says it, and the next try works`);
+        await context.close();
+    }
+    if (MODEL) {                                               // a tab that nobody looks at gets no frames
+        spoiled = 'frames';
+        const {context, p} = await open(browser);
+        await running(p);
+        spoiled = null;
+        await p.click('#learn');
+        await until(p, () => flow.state.speech.ears === 'ready', null, 60000);
+        await p.evaluate(() => { new BroadcastChannel('frames').postMessage(1); });
+        await p.waitForTimeout(500);
+        const n = (await now(p)).screen.frames;
+        await p.setInputFiles('#file', file('three.wav', wav(1.5, 3)));
+        check(await until(p, moon => document.querySelector('#texts q')?.textContent.split(moon).length === 7, moon, 40000) && (await now(p)).screen.frames === n, 'a hidden tab draws nothing, and goes on writing down a file');
+        await context.close();
+    }
+    {
+        const {context, p} = await open(browser);
+        await running(p);
+        const refused = [];
+        for (const w of p.workers()) refused.push(await w.evaluate(() => new Promise(done => {
+            addEventListener('securitypolicyviolation', e => done(e.effectiveDirective));
+            fetch('http://127.0.0.1:9/').catch(() => setTimeout(done, 500, 'nobody'));
+        })));
+        check(refused.length === 2 && refused.every(r => r === 'connect-src'), `the browser lets neither worker send anything to somebody else (${refused.join(', ')})`);
+        await context.close();
+    }
+    {
+        const {context, p} = await open(browser, {viewport: {width: 390, height: 844}});
+        await running(p);
+        const wrong = [], right = async (width, height, picture) => {
+            await p.setViewportSize({width, height});
+            await p.locator('#screen').scrollIntoViewIfNeeded();             // out of view it draws nothing
+            const there = await until(p, w => flow.state.screen.width === w && flow.state.screen.frames > 3, picture), box = await p.locator('#screen').boundingBox(), {screen} = await now(p);
+            if (!there || Math.abs(box.width / box.height / (screen.width / screen.height) - 1) > .01) wrong.push(`${width}x${height}: ${screen.width}x${screen.height} in ${box.width}x${box.height}`);
+        };
+        for (const all of [[390, 844, 640], [844, 390, 1280], [390, 844, 640]]) await right(...all);
+        await p.fill('#settings', 'screen = 800x600\n');
+        await p.click('#save');
+        for (const all of [[390, 844, 800], [844, 390, 800], [1280, 860, 800]]) await right(...all);
+        check(!wrong.length, `a phone that gets turned, and 800x600 from flow.txt: the orb stays round ${wrong.join('; ')}`);
         await context.close();
     }
     if (kind === 'chromium') {                                 // a real crash of the whole tab. The test tool gives such a page up, so this goes past it
