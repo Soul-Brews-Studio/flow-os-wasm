@@ -22,6 +22,8 @@ jobs:
         run: ./build
       - name: The parts, native with sanitizers and as WebAssembly
         run: docker run --rm --user "$(id -u):$(id -g)" --network none --tmpfs /tmp:exec,mode=1777 -v "$PWD:/repo" -w /repo "$(./build --box)" test/core.sh
+      - name: Random and broken input, ten seconds for each part
+        run: docker run --rm --user "$(id -u):$(id -g)" --network none --tmpfs /tmp:exec,mode=1777 -v "$PWD:/repo" -w /repo "$(./build --box)" test/fuzz.sh 10
       - name: The whole system without a browser
         run: docker run --rm --user "$(id -u):$(id -g)" --network none -v "$PWD:/repo" -w /repo "$(./build --box)" node test/system.mjs .work/model/ears.bin
       - name: The page in Chromium, Firefox and WebKit

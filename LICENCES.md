@@ -36,7 +36,8 @@ the releases of this repository, together with both texts.
 
 It was trained with these public collections. None of their sounds is in the net, in this repository or on the page.
 
-- [FLEURS](https://huggingface.co/datasets/google/fleurs) by Google (CC-BY-4.0): Thai sentences.
+- [FLEURS](https://huggingface.co/datasets/google/fleurs) by Google (CC-BY-4.0): Thai sentences. Where in them somebody speaks was marked by
+  [Silero VAD](https://github.com/snakers4/silero-vad) (MIT).
 - [FSD50K](https://zenodo.org/records/4060432) by Eduardo Fonseca, Xavier Favory, Jordi Pons, Frederic Font and Xavier Serra: only clips under CC0 and
   CC-BY, and none with a voice in it.
 - [DEMAND](https://zenodo.org/records/1227121) by Joachim Thiemann, Nobutaka Ito and Emmanuel Vincent (CC-BY-4.0): rooms, streets, a car.

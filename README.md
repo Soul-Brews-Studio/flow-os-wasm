@@ -50,6 +50,7 @@ The page itself only passes things on. It may be busy, and neither the picture n
 | [src/web/](src/web) | what is around them in the browser: files, the screen, the shell, the microphone |
 | [web/](web) | the page, its two workers and the AudioWorklet. Plain JavaScript, no packages |
 | [test/](test) | the tests |
+| [tools/](tools) | how the letters, the tables and the speech model were made |
 
 ## Tests
 
@@ -58,6 +59,8 @@ docker run --rm --network none --tmpfs /tmp:exec -v "$PWD:/repo" -w /repo "$(./b
 node test/system.mjs .work/model/ears.bin    # the whole system without a browser
 test/page.sh                                 # the finished page in Chromium, Firefox and WebKit
 ```
+
+The parts that get something from outside (sound, the model file, `flow.txt`, texts) also have fuzzers: `test/fuzz.sh 60`, in the same box as `test/core.sh`.
 
 [The workflow](.github/workflows/page.yml) runs all of them, and the page is only published if they pass. The microphone is tested in Chromium and
 Firefox; WebKit, the engine of Safari, has none in the test. Nobody has tried a real iPhone yet.
