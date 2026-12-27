@@ -13,7 +13,7 @@ A small system that was written for a Raspberry Pi without any Linux. Here its C
 There is no server behind it. The sound stays in the browser. The model for speech to text (34 MB) is loaded only when you ask for it, and the browser
 keeps it for the next time. Once the page and the model are there, it writes down what you say without a network.
 
-It needs Chrome or Edge 91, Firefox 105, Safari 16.4, or something newer.
+It needs Chrome or Edge 97, Firefox 105, Safari 16.4, or something newer.
 
 ## Run it yourself
 

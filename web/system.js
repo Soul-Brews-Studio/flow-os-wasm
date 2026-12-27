@@ -1,7 +1,7 @@
 // The worker with the system itself (flow.wasm). What a Raspberry Pi has as hardware, it gets from the page: a canvas for the monitor, packets of sound
 // for the microphone, keys, files. It never waits for anything, and nobody else draws or listens here.
 let x, module, canvas, context, image, ears, files, size, paused = false, hidden = false, broken = false, begun = 0, told = 0, buffer = 0;
-let output = [];
+let output = [], framed = 0;
 const mic = {there: false, rate: 48000, name: ''};
 const PACKET = 480;                                            // frames in a packet, 10 ms
 
@@ -27,7 +27,8 @@ const page = {
         files.set(file.name, file.data);
         postMessage({file});
     },
-    again: () => { setTimeout(start); },
+    reading: on => postMessage({reading: on === 1}),
+    again: () => { setTimeout(() => start().catch(failed)); },
     clock: now,
 };
 
@@ -92,6 +93,7 @@ function report() {
 
 function frame() {
     requestAnimationFrame(frame);
+    framed = performance.now();
     safe(() => {
         work();
         if (!paused && !hidden) draw();
@@ -99,13 +101,18 @@ function frame() {
     });
 }
 
+function alone() {                                             // nobody looks at this tab, so there are no frames. A sound file or an order goes on
+    if (performance.now() - framed > 400) safe(() => { work(); if (performance.now() - told > 250) report(); });
+}
+
+const failed = e => postMessage({failed: e.message});
 const orders = {
     async begin(it) {
         ({canvas, size, paused} = it);
         files = new Map(it.files);
         // In memory, not in that of the graphics card: this canvas only ever gets finished pictures. WebKit for Linux also crashes now and then without it
         context = canvas.getContext('2d', {alpha: false, desynchronized: true, willReadFrequently: true});
-        module = await WebAssembly.compileStreaming(fetch(it.wasm)).catch(async () => WebAssembly.compile(await (await fetch(it.wasm)).arrayBuffer()));
+        module = await WebAssembly.compile(it.wasm);
         ears = it.ears;
         ears.onmessage = ({data}) => safe(() => {
             if (data.size) files.set('ears.bin', data.size), say(x.card_note, 'ears.bin', data.size);
@@ -116,9 +123,10 @@ const orders = {
         });
         await start();
         requestAnimationFrame(frame);
+        setInterval(alone, 100);
     },
     again: () => start(),
-    size: to => { size = to; start(); },
+    size: to => { size = to; return start(); },
     key: keys => safe(() => { say(x.key, keys); if (paused) work(), draw(true); }),
     line: line => safe(() => { say(x.line, line); if (x) work(), paused && draw(true); }),
     power: on => safe(() => x.power(on)),
@@ -147,4 +155,4 @@ const orders = {
         postMessage({answer: {what, hash: hash >>> 0, state: JSON.parse(text(x.state()))}});
     },
 };
-onmessage = ({data: [order, it]}) => orders[order](it);
+onmessage = async ({data: [order, it]}) => { try { await orders[order](it); } catch (e) { failed(e); } };

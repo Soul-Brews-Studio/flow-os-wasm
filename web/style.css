@@ -47,11 +47,10 @@ button[aria-pressed=true] { border-color: var(--gold); color: var(--gold); }
 button[aria-disabled=true] { cursor: default; opacity: .75; }
 
 .stage { display: grid; justify-items: center; gap: .9rem; padding-top: .25rem; }
-.monitor { position: relative; width: min(100%, calc((100vh - 20.5rem) * 16 / 9)); width: min(100%, calc((100svh - 20.5rem) * 16 / 9)); min-width: min(100%, 40rem); aspect-ratio: 16 / 9; touch-action: pan-y; outline-offset: -2px; border-radius: .25rem; }
+.monitor { position: relative; width: min(100%, calc((100vh - 20.5rem) * var(--ratio, 1.7778))); width: min(100%, calc((100svh - 20.5rem) * var(--ratio, 1.7778))); min-width: min(100%, 40rem); aspect-ratio: var(--ratio, 1.7778); touch-action: pan-y; outline-offset: -2px; border-radius: .25rem; }
 .monitor canvas { display: block; width: 100%; height: 100%; cursor: none; }
 .monitor:not(:fullscreen) canvas { --soft: 14px; mask: linear-gradient(to right, #0000, #000 var(--soft) calc(100% - var(--soft)), #0000), linear-gradient(#0000, #000 var(--soft) calc(100% - var(--soft)), #0000); mask-composite: intersect; }
 .monitor .note { position: absolute; inset: auto 0 12%; text-align: center; color: var(--faded); pointer-events: none; }
-.monitor .note:empty { display: none; }
 .monitor .note button { pointer-events: auto; margin-top: .75rem; }
 .monitor:fullscreen { width: 100vw; height: 100vh; background: var(--room); display: grid; place-items: center; }
 .monitor:fullscreen canvas { width: auto; height: auto; max-width: 100vw; max-height: 100vh; min-width: min(100vw, calc(100vh * var(--ratio, 1.7778))); }
@@ -73,7 +72,7 @@ kbd { font: 400 .8rem/1.5 var(--mono); color: var(--faded); border: 1px solid va
 .port + .port { border-left: 1px solid var(--line); }
 .port h2 { font-size: 1.15rem; }
 .row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
-#texts { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; }
+#texts { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; max-height: 24rem; overflow-y: auto; }
 #texts:empty { display: none; }
 #texts li { display: grid; grid-template-columns: 1fr auto; gap: .1rem .5rem; align-items: start; }
 #texts q { quotes: none; font-size: 1.15rem; line-height: 1.75; }
@@ -133,6 +132,10 @@ td small::after { content: ':\a0'; }
 footer { margin-top: 6rem; padding: 2rem 0 3rem; border-top: 1px solid var(--line); color: var(--faded); font-size: .9375rem; display: grid; gap: .8rem; }
 .version { font: 400 .85rem/1 var(--mono); white-space: nowrap; }
 
+#about { color: var(--hot); }
+#about:empty { display: none; }
+
+@media (hover: none) and (pointer: coarse) { kbd, [data-key=F1] { display: none; } }        /* no keyboard, so nobody could type into that shell */
 @media (max-width: 62rem) {
   .ports { grid-template-columns: 1fr 1fr; }
   #line { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--line); }
@@ -142,8 +145,8 @@ footer { margin-top: 6rem; padding: 2rem 0 3rem; border-top: 1px solid var(--lin
   header nav { gap: .9rem; }
   header nav a[href='#how'] { display: none; }
   .stage { gap: .75rem; }
-  .monitor { width: 100vw; min-width: 0; margin-inline: -1rem; aspect-ratio: 4 / 5; max-height: 66vh; max-height: 66svh; display: grid; justify-items: center; }
-  .monitor canvas { width: auto; max-width: 100%; aspect-ratio: 4 / 5; min-height: 0; }
+  .monitor { width: 100vw; min-width: 0; margin-inline: -1rem; aspect-ratio: var(--ratio, .8); max-height: 66vh; max-height: 66svh; display: grid; justify-items: center; }
+  .monitor canvas { width: auto; max-width: 100%; aspect-ratio: var(--ratio, .8); min-height: 0; }
   .plugs { display: grid; width: 100%; justify-content: stretch; }
   .knobs { display: grid; grid-template-columns: 1fr 1fr; width: 100%; justify-content: stretch; }
   kbd { display: none; }

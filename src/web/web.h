@@ -28,6 +28,7 @@
 IN(tell) void page_tell(int kind, const char *s, size_t n);    // for the serial port. kind 0: the log, 1: an answer
 IN(phrase) void page_phrase(const int16_t *sound, int samples, unsigned number);   // write this down, please. It copies the sound
 IN(file) void page_file(const char *name, const void *data, size_t n);             // a file on the card is new, or another one than before
+IN(reading) void page_reading(int on);                         // 1: a sound file is being written down from here on. 0: it has come to its end
 IN(again) void page_again(void);                               // starts the system again
 IN(clock) double page_clock(void);                             // ms since the start
 
