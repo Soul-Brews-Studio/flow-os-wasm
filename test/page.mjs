@@ -50,8 +50,9 @@ const running = (p, n = 20) => until(p, n => globalThis.flow?.state?.screen.fram
 async function open(where, {slow, ...options} = {}, before) {
     const context = where.newContext ? await where.newContext({viewport: {width: 1280, height: 860}, locale: 'en-US', ...options}) : where, p = await context.newPage(), wrong = [];
     // Firefox says the first when the page tries that; then it takes the other way. The second comes from the test tool, when it takes a picture. The
-    // third is Firefox about the file that is no sound
-    const known = /different sample-rate is currently not supported|Refused to apply a stylesheet because its hash|Media resource blob:\S+ could not be decoded/;
+    // third is Firefox about the file that is no sound. The others come when a page is left while its sound begins: Firefox ends the worklet in the
+    // middle of a line, WebKit stops loading it, and both say so
+    const known = /different sample-rate is currently not supported|Refused to apply a stylesheet because its hash|Media resource blob:\S+ could not be decoded|Script terminated by timeout|uncaught exception: undefined|Importing a module script is canceled/;
     p.on('console', m => { if (['error', 'warning'].includes(m.type()) && !known.test(m.text())) wrong.push(`${m.type()}: ${m.text()}`); });
     p.on('pageerror', e => wrong.push(`error: ${e.message}`));
     if (!slow) await p.addInitScript(() => { globalThis.steady = true; });
@@ -218,6 +219,14 @@ async function whole(kind) {
     await p.evaluate(() => { navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('none', 'NotFoundError')); });
     await p.click('#speak');
     check(await until(p, () => !flow.state.mic.there && /No microphone/.test(document.querySelector('#trouble').textContent)), 'no microphone in the middle of the example: then nothing is plugged in');
+
+    for (const ends of [true, true, true, false]) {            // whoever leaves in the middle of that hears no complaint: see the end
+        await p.click('#example');
+        if (ends) await until(p, () => flow.state.mic.there);
+        await p.evaluate(ends => { if (ends) document.querySelector('#example').click(); location.reload(); }, ends).catch(() => {});
+        await p.waitForTimeout(300);
+        await running(p);
+    }
 
     await p.click('#pause');
     await until(p, () => document.querySelector('#pause').ariaPressed === 'true');
