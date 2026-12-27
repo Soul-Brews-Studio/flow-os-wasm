@@ -74,7 +74,7 @@ Firefox; WebKit, the engine of Safari, has none in the test. Nobody has tried a 
 ## What it is not
 
 - It is no emulated Raspberry Pi. There is no kernel and no driver in here.
-- The version for the Raspberry Pi has only run in an emulator (QEMU) so far, not on a real board, and its source is not public.
+- The version for the Raspberry Pi has only run in an emulator (QEMU) so far, not on a real board. Its code: [flow-os-pi](https://github.com/Soul-Brews-Studio/flow-os-pi).
 - The speech model is a small one: about 9 of 100 letters are wrong in Thai sentences that somebody reads out.
 
 ## Licence

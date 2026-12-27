@@ -43,7 +43,7 @@ button:hover, .file:hover { border-color: var(--ice); }
 button.first { background: var(--gold); border-color: var(--gold); color: #1c1503; }
 button.first:hover { background: #ffe08a; }
 button.plain { background: none; border-color: transparent; color: var(--ice); font-weight: 400; padding-inline: .5rem; }
-button[aria-pressed=true] { border-color: var(--gold); color: var(--gold); }
+button.standing { border-color: var(--gold); color: var(--gold); }
 button[aria-disabled=true] { cursor: default; opacity: .75; }
 
 .stage { display: grid; justify-items: center; gap: .9rem; padding-top: .25rem; }

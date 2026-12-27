@@ -6,10 +6,12 @@ const MODEL = {url: new URL('model/ears.bin', location.href).href, bytes: 341431
 
 const WORDS = {
     th: {
+        pause: 'หยุดภาพ', play: 'เล่นภาพ', calm: 'เครื่องนี้เปิด Reduce Motion (ลดการเคลื่อนไหว) อยู่ ภาพเลยหยุดไว้ก่อน กดใช้ไมค์หรือฟังประโยคตัวอย่าง แล้ว orb จะขยับ',
         speak: 'ใช้ไมค์ของฉัน', asking: 'รอคุณกดอนุญาต', stop: 'ปิดไมค์', example: 'ฟังประโยคตัวอย่าง', playing: 'หยุดเสียง',
         learn: 'ถอดเสียงเป็นข้อความ (โหลด 34 MB)', loads: p => `กำลังโหลดโมเดล ${p}%`, checks: 'กำลังเปิดโมเดล', learned: 'พร้อมถอดเสียงภาษาไทย',
         denied: 'เบราว์เซอร์ไม่ให้ใช้ไมค์ กดอนุญาตไมค์ของหน้านี้ในตั้งค่าเบราว์เซอร์ แล้วลองอีกครั้ง', none: 'หาไมค์ไม่เจอ เสียบไมค์แล้วลองอีกครั้ง',
         gone: 'ไมค์หลุดไปแล้ว', busy: 'โปรแกรมอื่นใช้ไมค์อยู่ ปิดโปรแกรมนั้นแล้วลองอีกครั้ง', insecure: 'ไมค์ใช้ได้เฉพาะหน้า https',
+        still: 'เบราว์เซอร์ยังไม่เริ่มเสียงให้ คลิกในหน้านี้อีกครั้ง ถ้ายังเงียบอยู่ ต่อลำโพงหรือหูฟังก่อน บางเบราว์เซอร์ไม่มีลำโพงก็ไม่ฟังไมค์ด้วย',
         offline: 'โหลดไม่สำเร็จ เช็กอินเทอร์เน็ตแล้วกดอีกครั้ง', missing: 'ไม่มีไฟล์โมเดลอยู่ที่นี่ ถ้ารันเอง ใช้ tools/model.sh แล้วสั่ง ./build อีกครั้ง', model: why => `ใช้โมเดลไม่ได้: ${why}`, old: 'เบราว์เซอร์นี้เก่าเกินไป ใช้ Chrome 97, Firefox 105, Safari 16.4 หรือใหม่กว่า',
         load: 'โหลดหน้านี้ไม่ครบ เช็กอินเทอร์เน็ต แล้วเปิดหน้านี้ใหม่',
         broken: 'ระบบล่มแล้ว บรรทัดสุดท้ายของ log อยู่บนจอ', copy: 'คัดลอก', copied: 'คัดลอกแล้ว', took: (s, ms) => `${s} วินาที ใช้เวลาถอด ${ms} วินาที`,
@@ -19,10 +21,12 @@ const WORDS = {
         fell: at => `เบราว์เซอร์ปิดหน้านี้ไปเองตอนที่กำลัง${{start: 'เริ่มทำงาน', draw: 'วาดภาพ', hear: 'ฟังเสียง', model: 'โหลดโมเดลถอดเสียง', write: 'ถอดเสียง'}[at] ?? 'ทำงาน'} รอบนี้เลยใช้ภาพเล็กลง และจะโหลดโมเดลเมื่อคุณกดเท่านั้น อยากได้ภาพใหญ่เหมือนเดิมให้โหลดหน้านี้ใหม่`,
     },
     en: {
+        pause: 'Pause', play: 'Play', calm: 'This device asks for less motion, so the picture stands still for now. Start the microphone or the example, and the orb moves.',
         speak: 'Use my microphone', asking: 'Waiting for your permission', stop: 'Stop the microphone', example: 'Play the example', playing: 'Stop the sound',
         learn: 'Speech to text (34 MB)', loads: p => `Loading the model: ${p}%`, checks: 'Opening the model', learned: 'Ready to write down Thai',
         denied: 'The browser does not allow the microphone. Allow it for this page in the settings of the browser, then try again.', none: 'No microphone was found. Plug one in and try again.',
         gone: 'The microphone is gone.', busy: 'Another program uses the microphone. Close it and try again.', insecure: 'The microphone works on https pages only.',
+        still: 'The browser has not started the sound yet. Click on this page once more. If that does not help, connect a loudspeaker or headphones: without one, some browsers do not listen either.',
         offline: 'It could not be loaded. Check your connection, then press the button again.', missing: 'The model is not here. If you run this yourself: tools/model.sh fetches it, then ./build again.', model: why => `The model cannot be used: ${why}`, old: 'This browser is too old. It takes Chrome 97, Firefox 105, Safari 16.4 or a newer one.',
         load: 'A part of this page could not be loaded. Check your connection, then open the page again.',
         broken: 'The system has crashed. The last lines of its log are on the screen.', copy: 'Copy', copied: 'Copied', took: (s, ms) => `${s} s of speech, written in ${ms} s`,
@@ -105,9 +109,11 @@ function begin() {
     list('flow.txt', new TextEncoder().encode(card).buffer);
     list('moon.wav', parts['moon.wav']);
     tell('begin', {canvas, wasm: parts['flow.wasm'], size: {width, height}, paused: calm.matches, ears: port2, files: [...files]}, [canvas, port2]);
+    if (calm.matches) put('trouble', 'calm');
     ears.postMessage({look: MODEL.sha256});                    // is the model here already? Then it gets ready by itself
 }
 
+let standing = null;                                           // the picture is paused
 const news = {
     failed: why => failed(new Error(why)),
     started({width, height}) {
@@ -123,7 +129,13 @@ const news = {
     tell: lines => print(lines),
     state(now, {paused}) {
         state = now;
-        $('pause').setAttribute('aria-pressed', paused);
+        if (paused !== standing) {
+            standing = paused;
+            put('pause-words', paused ? 'play' : 'pause');         // what the button does next
+            $('pause').querySelector('use').setAttribute('href', paused ? '#i-play' : '#i-pause');
+            $('pause').classList.toggle('standing', paused);
+            if (!paused && shown.get('trouble')?.[0] === 'calm') put('trouble', '');
+        }
         if (!loading) does(now.speech.busy ? 'write' : now.mic.there ? 'hear' : 'draw');
         watch(now, paused);
     },
@@ -265,7 +277,7 @@ $('power').onpointerdown = e => { e.target.setPointerCapture?.(e.pointerId); fla
 $('power').onpointerup = $('power').onpointercancel = $('power').onblur = $('power').onkeyup = flames(false);
 $('power').onkeydown = e => { if ([' ', 'Enter'].includes(e.key)) flames(true)(); };
 $('power').oncontextmenu = e => e.preventDefault();
-$('pause').onclick = () => tell('pause', $('pause').getAttribute('aria-pressed') !== 'true');
+$('pause').onclick = () => tell('pause', !standing);
 $('large').onclick = () => document.fullscreenElement ? document.exitFullscreen() : monitor.requestFullscreen?.().then(() => monitor.focus(), () => {});
 if (!monitor.requestFullscreen) $('large').hidden = true;
 
@@ -305,6 +317,13 @@ function plug(me, name) {
     me.node.port.postMessage({way: port1}, [port1]);
     tell('plug', {there: true, rate: RATE, name, way: port2}, [port2]);
     plugged = true;
+    tell('pause', false);                                      // who starts a sound wants to see it, also where the device asks for less motion
+    const begin = me.sound.currentTime;                        // this clock runs as soon as there is sound. Firefox has none on a computer without a loudspeaker
+    const look = setInterval(() => {
+        const fine = me.sound.currentTime > begin || voice !== me, told = shown.get('trouble')?.[0] === 'still';
+        if (fine) clearInterval(look);
+        if (fine === told) put('trouble', fine ? '' : 'still');
+    }, 3000);
 }
 
 function quiet(unplugged = true) {

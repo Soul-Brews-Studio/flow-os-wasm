@@ -137,7 +137,7 @@ const orders = {
     speak: line => safe(() => say(x.speak, line)),
     plug: it => {                                              // a microphone, or something that sounds like one. Its packets come from the worklet
         Object.assign(mic, it);
-        safe(() => say(x.plug.bind(null, it.there ? 1 : 0, it.rate), it.name));
+        safe(() => { say(x.plug.bind(null, it.there ? 1 : 0, it.rate), it.name); if (paused) draw(true); });           // its name stands in the picture
         if (it.way) it.way.onmessage = ({data}) => {
             it.way.postMessage(0);                             // the next ones may come
             safe(() => {

@@ -229,7 +229,7 @@ async function whole(kind) {
     }
 
     await p.click('#pause');
-    await until(p, () => document.querySelector('#pause').ariaPressed === 'true');
+    await until(p, () => document.querySelector('#pause').innerText.trim() === 'Play');
     const still = await seen();
     await p.waitForTimeout(300);
     check(await seen() === still, 'a paused picture stands still');
@@ -318,10 +318,11 @@ async function whole(kind) {
         await p.click('#learn');
         await until(p, () => flow.state.speech.ears === 'ready', null, 60000);
         await p.evaluate(() => { new BroadcastChannel('frames').postMessage(1); });
-        await p.waitForTimeout(500);
-        const n = (await now(p)).screen.frames;
+        const drawn = () => p.evaluate(async () => (await flow.ask('frames')).state.screen.frames);         // asked now: flow.state can be half a second old
+        let n = await drawn();
+        for (let last = -1, i = 0; last !== n && i < 25; n = await drawn(), i++) last = n, await p.waitForTimeout(200);
         await p.setInputFiles('#file', file('three.wav', wav(1.5, 3)));
-        check(await until(p, moon => document.querySelector('#texts q')?.textContent.split(moon).length === 7, moon, 40000) && (await now(p)).screen.frames === n, 'a hidden tab draws nothing, and goes on writing down a file');
+        check(await until(p, moon => document.querySelector('#texts q')?.textContent.split(moon).length === 7, moon, 40000) && await drawn() === n, 'a hidden tab draws nothing, and goes on writing down a file');
         await context.close();
     }
     {
@@ -365,6 +366,17 @@ async function whole(kind) {
         check(/^800: .*while it drew/.test(said), `a tab that crashes and is loaded again: "${said.slice(0, 80)}…"`);
         await context.close().catch(() => {});
     }
+    if (kind === 'firefox') {                                  // a computer without a loudspeaker
+        const mute = await browsers.firefox.launch({...options, env: {...process.env, PULSE_SERVER: 'unix:/nowhere'}}), {context, p} = await open(mute);
+        await running(p);
+        await p.click('#example');
+        const says = () => /has not started the sound/.test(document.querySelector('#trouble').textContent);
+        const told = await until(p, says);
+        await p.click('#example');                             // that ends it
+        check(told && await until(p, () => !document.querySelector('#trouble').textContent), 'without a loudspeaker no sound begins: the page says it, until somebody stops it');
+        await context.close();
+        await mute.close();
+    }
     for (const [what, script] of [['no OffscreenCanvas', () => { delete HTMLCanvasElement.prototype.transferControlToOffscreen; }], ['no WebAssembly', () => { delete globalThis.WebAssembly; }]]) {
         const {context, p} = await open(browser, {}, script);
         check(await until(p, () => /too old/.test(document.querySelector('#note').textContent)), `${what}: "${(await p.innerText('#note')).slice(0, 60)}…"`);
@@ -372,7 +384,12 @@ async function whole(kind) {
     }
     {
         const {context, p} = await open(browser, {reducedMotion: 'reduce', locale: 'th-TH'});
-        check(await until(p, () => globalThis.flow?.state && document.querySelector('#pause').ariaPressed === 'true') && (await p.innerText('h1')).startsWith('พูด'), 'who wants no motion gets a picture that stands still; and Thai for a Thai browser');
+        check(await until(p, () => globalThis.flow?.state && document.querySelector('#pause').innerText.trim() === 'เล่นภาพ') && (await p.innerText('h1')).startsWith('พูด')
+            && (await p.innerText('#trouble')).includes('Reduce Motion'), 'who wants no motion gets a picture that stands still, and reads why; and Thai for a Thai browser');
+        if (PICTURES) await p.screenshot({path: `${PICTURES}/${kind}-calm.png`});
+        await p.click('#example');
+        check(await until(p, () => flow.state.mic.there && flow.state.sound.level > 0 && flow.state.screen.frames > 10 && document.querySelector('#pause').innerText.trim() === 'หยุดภาพ'
+            && !document.querySelector('#trouble').textContent), 'but a sound that somebody starts is seen: the orb moves');
         await context.close();
     }
     await layout(browser, kind);
