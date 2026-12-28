@@ -25,6 +25,7 @@ struct phrase {
     // GROWS: for so many ms nobody has spoken. From PHRASE_AFTER on who is in a hurry may begin with the samples so far: if READY comes
     // with the same number of them, it was all, else somebody went on speaking
     int silent;
+    int ended;                                                 // READY: so many ms ago the last word was over
     // after so many ms the phrase is over, 600 if nobody says otherwise. May be changed at any time. If something is heard just then it
     // takes up to 0.2 s more, until it is clear what that was
     int pause;
@@ -46,7 +47,8 @@ void phrase_start(struct phrase *p, unsigned rate, int16_t *room, int samples);
 // The next frames of the microphone, left and right. It comes back when a phrase begins and when one is READY, with the number of frames
 // that it has used: call it again with the rest. Each phrase that BEGINS gets READY.
 enum phrase_event phrase_hear(struct phrase *p, const int16_t (*from)[2], int frames, int *used);
-// No more sound comes, or some is missing: READY if a phrase was open, else NOTHING. After that, hearing can go on.
+// No more sound comes, or some is missing: READY if a phrase was open, else NOTHING. After that, hearing can go on. If the last phrase was
+// cut because it had become too long, and nothing was heard since, what is left of that voice is READY without having begun.
 enum phrase_event phrase_end(struct phrase *p);
 
 #ifdef __cplusplus

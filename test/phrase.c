@@ -64,7 +64,7 @@ static void says(double loud)                                  // the sentence. 
     for (int i = 0; i < VOICE; i++) x[length++] = v[i] * loud + hiss(2);
 }
 
-struct found { int n, early; struct { enum phrase_event is; int64_t at, told; int samples; uint64_t sum; } e[200]; bool bad; };
+struct found { int n, early, guesses; struct { enum phrase_event is; int64_t at, told; int samples; uint64_t sum; } e[200]; bool bad; };
 
 static uint64_t sum_of(const int16_t *room, int n)
 {
@@ -112,7 +112,7 @@ static struct found hear(unsigned rate, int seconds_of_room_x100, int pieces, in
         if (is != PHRASE_NOTHING) f.bad |= p->samples <= 0 || p->samples > samples || p->samples > 20 * SECOND || p->silent < 0
             || (is == PHRASE_GROWS && p->silent >= p->pause + 300);
         // Somebody in a hurry: begins after a short silence, and anew when there are other samples
-        if (is == PHRASE_GROWS && p->silent >= PHRASE_AFTER && p->samples != early) early = p->samples, sum = sum_of(room, early);
+        if (is == PHRASE_GROWS && p->silent >= PHRASE_AFTER && p->samples != early) early = p->samples, sum = sum_of(room, early), f.guesses++;
         if (is == PHRASE_READY) {
             // As many samples as then: they are the same ones. After a whole pause it cannot be otherwise, if he looked often enough
             const bool same = p->samples == early;
@@ -280,7 +280,7 @@ static void test_voice(void)
     check(fits, "a pause of 1 to 19 seconds: two phrases, however long nobody speaks between them");
     static struct phrase p;
     static int16_t room[8 * SECOND];
-    int late[2];
+    int late[2], ended[2];
     for (int k = 0; k < 2; k++) {
         const int pause = k ? 1000 : 600;
         phrase_start(&p, 16000, room, 8 * SECOND);
@@ -290,8 +290,10 @@ static void test_voice(void)
             is = phrase_hear(&p, stereo() + at, length - at, &used);
         // behind the last voice are PHRASE_AFTER ms, then nothing may be missing of the pause
         late[k] = (int)((at - (int64_t)p.first - p.samples) * 1000 / RATE) + PHRASE_AFTER - pause;
+        ended[k] = p.ended - pause;
     }
     check(late[0] >= 0 && late[0] <= 20 && late[1] >= 0 && late[1] <= 20, "a pause of 600 or of 1000 ms is as long as it should be");
+    check(ended[0] >= 0 && ended[0] <= 20 && ended[1] >= 0 && ended[1] <= 20, "and it says how long ago the last word was over");
     // Somebody goes on just before the pause is over. The net knows that 160 ms later; until then the loudness has to be enough
     length = 0;
     quiet(1, 3), says(1), quiet(1.5, 3);
@@ -449,6 +451,66 @@ static void test_crowd(void)
         end, told);
     // it waits longer than for a pause between two sentences of the same person, but not for the others
     check(there && !f.bad && end > 0 && end < 1 && told > 0.9 && told < 2, what);
+}
+
+// What lies under x: silence, air, a fan or a hum, so many dB below a sentence that is as loud as "voice" says
+static const char *const room_names[] = { "digital silence", "air", "a fan", "a hum" };
+static void add_room(int which, double voice, double below)
+{
+    const double loud = 1843 * voice * pow(10, -below / 20);   // of says(1): -25 dBFS
+    double a = 0, b = 0;
+    for (int i = 0; i < length; i++) {
+        a += 0.27 * (hiss(1) - a), b += 0.27 * (a - b);        // below 800 Hz
+        const double turn = TAU * 50 * i / RATE;
+        x[i] += which == 1 ? loud * hiss(1) : which == 2 ? loud * 3.6 * b
+            : which == 3 ? loud * 1.25 * (sin(turn) + 0.4 * sin(3 * turn) + 0.3 * sin(5 * turn) + 0.1 * sin(12 * turn)) : 0;
+    }
+}
+
+// On a Raspberry Pi the model begins 0.3 s after the last word. That may never cost a word, and least of all where it is easy to lose one: in a voice
+// that fades at its end, in a room that is not silent. After it comes no digital silence, but the room
+static void test_soft(void)
+{
+    enum { FADES = VOICE_ENDS - RATE * 6 / 10, WORD = VOICE_BEGINS + RATE * 35 / 100 };       // the first word ends at WORD
+    static const double louds[] = { 0.3, 0.05, 0.02 };
+    static int16_t all[MOST];
+    char what[200];
+    for (int r = 0; r < 4; r++) {
+        bool whole = true, same = true, goes_on = true;
+        for (int l = 0; l < 3; l++) {
+            const double loud = louds[l];
+            for (int more = 0; more < 2; more++) {
+                // a sentence that gets 14 dB quieter in its last 0.6 s; and once more with the first word again behind it, 10 dB
+                // quieter than before, after a pause of 0.45 s
+                random_state = 1, length = 0;
+                quiet(2, 0);
+                const int begin = length;
+                says(loud);
+                for (int i = FADES; i < VOICE; i++) x[begin + i] *= pow(10, -14 / 20. * fmin(1, (i - FADES) / (0.3 * RATE)));
+                int end = begin + VOICE_ENDS;
+                if (more) {
+                    length = end;
+                    quiet(0.45, 0);
+                    for (int i = VOICE_BEGINS; i < WORD; i++) x[length++] = x[begin + i] * 0.32;
+                    end = length;
+                }
+                quiet(2, 0);
+                add_room(r, loud, 20);
+                const struct found f = hear(16000, 2000, 320, 0, 0, stereo(), length, all);
+                const bool one = !f.bad && phrases(&f) == 1 && f.n == 2 && f.e[1].at < begin + VOICE_BEGINS && f.e[1].at + f.e[1].samples >= end;
+                if (more) goes_on &= one && f.guesses >= 2;
+                else whole &= one;
+                same &= f.early == phrases(&f);                // what was begun in the last pause was all of the phrase
+            }
+        }
+        snprintf(what, sizeof what, "a sentence that ends softly, 20 dB above %s, at -35 to -59 dB: all of it is in the phrase", room_names[r]);
+        check(whole, what);
+        snprintf(what, sizeof what, "  with %s: one more word, softly, after 0.45 s is in it, and what was begun in the pause is thrown away",
+            room_names[r]);
+        check(goes_on, what);
+        snprintf(what, sizeof what, "  with %s: what was begun in the last pause has the same samples as the phrase", room_names[r]);
+        check(same, what);
+    }
 }
 
 static void test_pieces(void)
@@ -642,6 +704,7 @@ int main(int argc, char **argv)
     test_moon();
     test_words();
     test_crowd();
+    test_soft();
     test_pieces();
     test_memory();
     test_long();

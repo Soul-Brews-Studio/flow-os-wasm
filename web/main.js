@@ -391,7 +391,7 @@ $('example').onclick = async () => {                           // the system hea
         if (voice !== me) return end(me.sound);
         plug(me, 'moon.wav');
         me.from.onended = () => { if (voice === me) quiet(); };
-        me.from.start(me.sound.currentTime + .3);
+        me.from.start(me.sound.currentTime + .3, .8);          // it is silent for its first second
     } catch (e) {
         if (voice === me) quiet();
         put('trouble', 'sound');

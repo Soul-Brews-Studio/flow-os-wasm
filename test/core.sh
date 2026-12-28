@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# In the tool box: the tests of src/core, once on this computer under the sanitizers and once more as WebAssembly. Both have to say the same
+# In the tool box: the tests of src/core, once on this computer under the sanitizers and once more as WebAssembly. All checks have to pass in both. Some of
+# "ears" run only natively, broken files and several threads for example, so the two numbers of checks differ there
 set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$(mktemp -d)
