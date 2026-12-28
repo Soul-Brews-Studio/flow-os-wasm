@@ -34,6 +34,7 @@ const until = async (p, f, arg, ms = 15000) => {               // a page that ha
     return false;
 };
 const moon = 'ดวงจันทร์',                                         // the sentence says it twice
+     begins = 'พื้นผิวของดวงจันทร์ประกอบด้วยหินและฝุ่น',                // and so it begins. Its first word is the first to get wrong if the sound is not whole
      newest = p => p.evaluate(() => document.querySelector('#texts q')?.textContent ?? '');
 const about = (p, what) => until(p, what => new RegExp(what).test(document.querySelector('#about').textContent), what);
 const sentence = fs.readFileSync(path.join(root, 'moon.wav'));
@@ -158,7 +159,7 @@ async function whole(kind) {
         const from = Date.now();
         check(await until(p, () => flow.state.speech.ears === 'ready', null, 60000), `the model is ready after ${((Date.now() - from) / 1000).toFixed(1)} s`);
         await p.click('#example');
-        check(await until(p, moon => document.querySelector('#texts q')?.textContent.includes(moon), moon, 40000), `the example as text: ${(await newest(p)).slice(0, 40)}…`);
+        check(await until(p, begins => document.querySelector('#texts q')?.textContent.startsWith(begins), begins, 40000), `the example as text: ${(await newest(p)).slice(0, 40)}…`);
         check(await until(p, () => flow.state.speech.written === 1 && !flow.state.speech.failed && !flow.state.speech.lost), `it took ${(await now(p)).speech.ms} ms`);
         if (PICTURES) await p.screenshot({path: `${PICTURES}/${kind}-text.png`});
         await until(p, () => !flow.state.mic.there);
@@ -281,7 +282,7 @@ async function whole(kind) {
             check(await until(p, () => flow.state.speech.ears === 'ready', null, 60000), 'but with a click');
             await context.setOffline(true);
             await p.click('#example');
-            check(await until(p, moon => document.querySelector('#texts q')?.textContent.includes(moon), moon, 40000), 'without a network from here on: the example becomes text');
+            check(await until(p, begins => document.querySelector('#texts q')?.textContent.startsWith(begins), begins, 40000), 'without a network from here on: the example becomes text');
             await context.setOffline(false);
         }
         await p.close();
