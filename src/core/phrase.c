@@ -232,8 +232,10 @@ enum {
     FAINT = 86,
     // People further away, or music, sound like a voice now and then, and there would never be a pause. But over the pause and MORE they
     // are quieter than the phrase was before, by LOWER dB at least, and the net is only VAGUE % as sure, 5 % more for each further dB.
-    // Where it was DEEP dB quieter for a moment there is silence between the words, and the pause alone decides
-    LOWER = 4, VAGUE = 20, DEEP = 18, MORE = MS(400),
+    // Where it was DEEP dB quieter for a moment, or no louder than the room (NEAR dB above its quietest moment) for as long as AFTER, there is
+    // silence between the words, and the pause alone decides. Without a look at the room, a last word that is said softly would be taken
+    // for somebody else
+    LOWER = 4, VAGUE = 20, DEEP = 18, NEAR = 3, MORE = MS(400),
     BEFORE = MS(PHRASE_BEFORE), AFTER = MS(PHRASE_AFTER),
     KEEP = NET_AHEAD + BACK + BEFORE, QUIET = KEEP + MS(1000)
 };
@@ -282,22 +284,29 @@ static bool rises(const struct phrase *p, int judged)
 static int left(const struct phrase *p, int at)
 {
     const int pause = (p->pause > 0 ? p->pause / 10 : 0) + MORE, from = at + 1 - pause, before = from - BEFORE;
-    int sure = 0, surer = 0, loud = 0, louder = 0, five = 0, least = 5 * 255;
+    int sure = 0, surer = 0, loud = 0, louder = 0, five = 0, least = 5 * 255, room = 5 * 255, still = 0;
     // It has just begun; or it is over soon anyway, and somebody in a hurry has begun with what is there
     if (before < pause || p->silent >= PHRASE_AFTER) return 0;
+    for (int i = 0; i < from; i++) {                           // the quietest 50 ms so far
+        five += p->loud[i] - (i < 5 ? 0 : p->loud[i - 5]);
+        if (i >= 4 && five < room) room = five;
+    }
+    five = 0;
     for (int i = BEFORE; i < from; i++) surer += p->voice[i], louder += p->loud[i];
     for (int i = from; i <= at; i++) {
         sure += p->voice[i], loud += p->loud[i];
         five += p->loud[i] - (i < from + 5 ? 0 : p->loud[i - 5]);
         if (i >= from + 4 && five < least) least = five;
+        still += 5 * p->loud[i] <= room + 5 * 2 * NEAR;
     }
     const float was = (float)louder / (float)before, quieter = (was - (float)loud / (float)pause) / 2;       // "loud" counts half dB
-    if (quieter < LOWER || was - (float)least / 5 > 2 * DEEP) return 0;
+    if (quieter < LOWER || was - (float)least / 5 > 2 * DEEP || still >= AFTER) return 0;
     return 100.0f * (float)sure * (float)before < (VAGUE + 5 * (quieter - LOWER)) * (float)surer * (float)pause ? from : 0;
 }
 
-static enum phrase_event ready(struct phrase *p)
+static enum phrase_event ready(struct phrase *p, int ended)
 {
+    p->ended = ended;
     p->next = p->samples / STEP;
     p->open = false;
     return PHRASE_READY;
@@ -314,12 +323,13 @@ static enum phrase_event step(struct phrase *p)                // 10 ms more are
     if (p->open) {
         if (p->voice[at] >= STILL) p->last = at;
         measure(p);
-        if (p->silent && p->silent >= p->pause && ((at - p->last) * 10 >= p->pause || !rises(p, at))) return ready(p);
+        if (p->silent && p->silent >= p->pause && ((at - p->last) * 10 >= p->pause || !rises(p, at))) return ready(p, p->silent);
         const int over = left(p, at);
         if (!over && p->steps < p->most) return PHRASE_GROWS;
         p->more = !over;
-        p->samples = (over ? over + AFTER + MS(150) : quietest(p)) * STEP;
-        return ready(p);
+        const int end = over ? over : quietest(p);
+        p->samples = (over ? over + AFTER + MS(150) : end) * STEP;
+        return ready(p, (p->steps - end) * 10);
     }
     int voices = 0, clear = 0, quiet = 255, begin = at;
     for (int i = 0; i <= at; i++) quiet = p->loud[i] < quiet ? p->loud[i] : quiet;
@@ -387,5 +397,5 @@ enum phrase_event phrase_hear(struct phrase *p, const int16_t (*from)[2], int fr
 enum phrase_event phrase_end(struct phrase *p)
 {
     tidy(p);
-    return p->open ? ready(p) : PHRASE_NOTHING;
+    return p->open ? ready(p, p->silent) : PHRASE_NOTHING;
 }

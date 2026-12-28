@@ -79,9 +79,11 @@ static void both(const uint8_t *cut, size_t cuts, unsigned rate, int samples, in
             MUST(used || ++none < NOTES);
             hears(&l[k], is, at + used, rate ? rate : 1);
         }
-        const bool open = l[k].open;
+        const bool open = l[k].open, rest = !open && l[k].p.next && l[k].p.more;       // of a voice that was cut, and then no more sound came
         enum phrase_event is = (quick ? quick_end : phrase_end)(&l[k].p);
-        MUST((is == PHRASE_READY) == open && (is == PHRASE_READY || is == PHRASE_NOTHING));
+        MUST(is == PHRASE_READY || is == PHRASE_NOTHING);
+        MUST((is == PHRASE_READY) == open || rest);
+        l[k].open |= rest && is == PHRASE_READY;
         hears(&l[k], is, frames, rate ? rate : 1);
         MUST((quick ? quick_end : phrase_end)(&l[k].p) == PHRASE_NOTHING);
         free(l[k].room);
